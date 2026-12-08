@@ -1,0 +1,750 @@
+<header class="page-header">
+  <div class="intro">
+    <span class="eyebrow">Administration</span>
+    <h1>Facilities & chat</h1>
+    <p>Organize your workplace, assign people and choose who can communicate.</p>
+  </div>
+  <button class="btn btn-secondary" (click)="load()" [disabled]="busy()">Refresh</button>
+</header>
+@if (error()) {
+  <p class="alert alert-error" role="alert">{{ error() }}</p>
+}
+@if (success()) {
+  <p class="alert alert-success" role="status">{{ success() }}</p>
+}
+@if (data(); as d) {
+  <nav class="segmented-control tabs" aria-label="Facility settings">
+    @for (t of tabs; track t) {
+      <button
+        [class.selected]="tab() === t"
+        [attr.aria-pressed]="tab() === t"
+        (click)="chooseTab(t)"
+      >
+        {{ t }}
+      </button>
+    }
+  </nav>
+  @if (tab() === 'Retention') {
+    <app-chat-retention />
+  }
+  @if (tab() === 'Meetings') {
+    <section class="panel meeting-mapping">
+      <div class="section-heading">
+        <div>
+          <h2>Link existing meetings to facilities</h2>
+          <p>
+            Review each series. Department names suggest possible matches; they do not choose a
+            facility for you.
+          </p>
+        </div>
+        <button class="btn btn-secondary" (click)="previewMeetingMapping()" [disabled]="busy()">
+          Preview meeting mapping
+        </button>
+      </div>
+      <p>
+        Linking a series applies to new meetings. Tick “Include existing meetings” only after
+        reviewing its history. Already linked meetings keep their saved facility. Older unlinked
+        meetings receive the current facility path when you approve mapping.
+      </p>
+      @if (meetingMapping(); as m) {
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Review</th>
+                <th>Meeting series</th>
+                <th>Facility</th>
+                <th>Existing meetings</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (r of m.rows; track r.meetingSeriesId) {
+                <tr>
+                  <td>
+                    <input
+                      type="checkbox"
+                      [(ngModel)]="r.selected"
+                      [disabled]="busy()"
+                      [attr.aria-label]="'Map ' + r.title"
+                    />
+                  </td>
+                  <td>
+                    <strong>{{ r.title }}</strong
+                    ><small
+                      >{{ r.department || 'No department text'
+                      }}{{ r.active ? '' : ' · Inactive series' }}</small
+                    ><small>{{
+                      r.matches.length > 1
+                        ? 'Multiple matches: choose carefully'
+                        : r.matches.length === 1
+                          ? 'Suggested match: review before selecting'
+                          : 'Choose manually'
+                    }}</small>
+                  </td>
+                  <td>
+                    <select
+                      [(ngModel)]="r.selectedFacilityId"
+                      [disabled]="busy() || !!r.facilityId"
+                      [attr.aria-label]="'Facility for ' + r.title"
+                    >
+                      <option [ngValue]="null">Choose facility</option>
+                      @for (f of meetingChoices()?.facilities; track f.id) {
+                        @if (f.active || f.id === r.facilityId) {
+                          <option [ngValue]="f.id" [disabled]="!f.active">
+                            {{ f.path }}{{ f.active ? '' : ' (archived)' }}
+                          </option>
+                        }
+                      }
+                    </select>
+                    <small>{{
+                      r.selectedFacilityId ? path(r.selectedFacilityId) : 'No facility selected'
+                    }}</small>
+                  </td>
+                  <td>
+                    <label
+                      ><input
+                        type="checkbox"
+                        [(ngModel)]="r.includeExistingMeetings"
+                        [disabled]="busy() || !r.unmappedMeetings"
+                      />
+                      Include {{ r.unmappedMeetings }} unlinked meetings</label
+                    >
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <p *ngIf="!m.rows.length">All series and existing meetings have facilities.</p>
+        <button
+          class="btn btn-primary"
+          (click)="applyMeetingMapping()"
+          [disabled]="busy() || !m.rows.length"
+        >
+          Apply reviewed meeting mapping
+        </button>
+      }
+    </section>
+  }
+  @if (editor()) {
+    <section class="panel editor" aria-label="Edit facility settings">
+      <div class="section-heading">
+        <h2>
+          {{ form['id'] ? 'Update' : 'Add' }}
+          {{
+            editor() === 'status'
+              ? form['active']
+                ? '— archive branch'
+                : '— restore facility'
+              : editor() === 'removeAssignment'
+                ? '— end assignment'
+                : editor() === 'revokeGrant'
+                  ? '— revoke role'
+                  : editor() === 'removeRestriction'
+                    ? '— remove restriction'
+                    : editor()
+          }}
+        </h2>
+        <button class="btn btn-secondary" (click)="editor.set('')" [disabled]="busy()">
+          Close editor
+        </button>
+      </div>
+      @if (impact(); as i) {
+        <div class="help">
+          <p>
+            This branch contains
+            <strong
+              >{{ i.facilities.length }} facilities, {{ i.employees }} assigned people,
+              {{ i.channels }} channels and {{ i.roleGrants }} role grants</strong
+            >. Moving it changes inherited access. Archiving hides its channels; assignments and
+            messages remain in history. Restoring brings back this facility only.
+          </p>
+        </div>
+      }
+      <form #editForm="ngForm" (ngSubmit)="save()">
+        <fieldset [disabled]="busy()">
+          <div class="form-grid">
+            @if (['type', 'facility', 'role', 'channel'].includes(editor())) {
+              <div class="form-group">
+                <label for="f-name">Name</label
+                ><input
+                  id="f-name"
+                  name="name"
+                  required
+                  maxlength="100"
+                  [(ngModel)]="form['name']"
+                />
+              </div>
+            }
+            @if (['type', 'facility'].includes(editor())) {
+              <div class="form-group">
+                <label for="f-code">Unique code</label
+                ><input
+                  id="f-code"
+                  name="code"
+                  required
+                  maxlength="40"
+                  pattern="[a-zA-Z0-9._-]+"
+                  [(ngModel)]="form['code']"
+                />
+              </div>
+            }
+            @if (editor() === 'facility') {
+              <div class="form-group">
+                <label for="f-type">Facility type</label
+                ><select id="f-type" name="type" required [(ngModel)]="form['typeId']">
+                  <option [ngValue]="null">Choose type</option>
+                  @for (t of d.types; track t.id) {
+                    @if (t.active) {
+                      <option [ngValue]="t.id">{{ t.name }}</option>
+                    }
+                  }
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="f-parent">Parent facility</label
+                ><select id="f-parent" name="parent" [(ngModel)]="form['parentId']">
+                  <option [ngValue]="null">Top level</option>
+                  @for (f of activeFacilities(); track f.id) {
+                    @if (f.id !== form['id']) {
+                      <option [ngValue]="f.id">{{ path(f.id) }}</option>
+                    }
+                  }
+                </select>
+              </div>
+            }
+            @if (['assignment', 'grant', 'restriction'].includes(editor())) {
+              <div class="form-group">
+                <label for="f-employee">Employee</label
+                ><select id="f-employee" name="employee" required [(ngModel)]="form['employeeId']">
+                  <option [ngValue]="null">Choose employee</option>
+                  @for (e of employees(); track e.employeeId) {
+                    <option [ngValue]="e.employeeId">
+                      {{ e.employeeName }} · {{ e.employeeCode
+                      }}{{ e.canSignIn ? '' : ' · login not ready' }}
+                    </option>
+                  }
+                </select>
+              </div>
+            }
+            @if (['assignment', 'grant', 'channel', 'restriction'].includes(editor())) {
+              <div class="form-group">
+                <label for="f-facility">{{
+                  editor() === 'restriction' ? 'Restriction scope' : 'Facility'
+                }}</label
+                ><select
+                  id="f-facility"
+                  name="facility"
+                  [required]="editor() !== 'restriction'"
+                  [disabled]="editor() === 'channel' && form['id']"
+                  [(ngModel)]="form['facilityId']"
+                >
+                  <option [ngValue]="null">
+                    {{
+                      editor() === 'restriction' ? 'All facilities and chats' : 'Choose facility'
+                    }}
+                  </option>
+                  @for (f of activeFacilities(); track f.id) {
+                    <option [ngValue]="f.id">{{ path(f.id) }}</option>
+                  }
+                </select>
+              </div>
+            }
+            @if (editor() === 'assignment') {
+              <label class="check"
+                ><input type="checkbox" name="primary" [(ngModel)]="form['isPrimary']" />Primary
+                assignment</label
+              >
+              <p class="detail">
+                Employees may have additional assignments. A new primary assignment keeps the
+                previous one as additional.
+              </p>
+            }
+            @if (editor() === 'role') {
+              <div class="form-group">
+                <label for="f-rank">Moderation rank (0–100)</label
+                ><input
+                  id="f-rank"
+                  type="number"
+                  name="rank"
+                  required
+                  min="0"
+                  max="100"
+                  [(ngModel)]="form['rank']"
+                /><small>Moderators can restrict people with a lower rank.</small>
+              </div>
+              <fieldset class="full-width">
+                <legend>Allowed chat actions</legend>
+                <div class="checks">
+                  @for (p of d.permissions; track p) {
+                    <label class="check"
+                      ><input
+                        type="checkbox"
+                        [name]="'perm-' + p"
+                        [attr.name]="'perm-' + p"
+                        [ngModel]="hasPermission(p)"
+                        (ngModelChange)="togglePermission(p, $event)"
+                      />{{ labels[p] || p }}</label
+                    >
+                  }
+                </div>
+                <p class="detail">
+                  Read is required for all other actions. These roles apply only to facility chat.
+                </p>
+              </fieldset>
+            }
+            @if (editor() === 'grant') {
+              <div class="form-group">
+                <label for="f-role">Chat role</label
+                ><select id="f-role" name="role" required [(ngModel)]="form['roleId']">
+                  <option [ngValue]="null">Choose role</option>
+                  @for (r of roles(); track r.id) {
+                    <option [ngValue]="r.id">{{ r.name }}</option>
+                  }
+                </select>
+              </div>
+            }
+            @if (editor() === 'channel') {
+              <div class="form-group">
+                <label for="f-kind">Channel mode</label
+                ><select id="f-kind" name="kind" [disabled]="form['id']" [(ngModel)]="form['kind']">
+                  <option>Discussion</option>
+                  <option>Announcements</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="f-member">Role for assigned employees</label
+                ><select id="f-member" name="memberRole" [(ngModel)]="form['memberRoleId']">
+                  <option [ngValue]="null">Explicit grants only</option>
+                  @for (r of roles(); track r.id) {
+                    <option [ngValue]="r.id">{{ r.name }}</option>
+                  }</select
+                ><small
+                  >Announcement readers usually need read and acknowledge. Publishers need a scoped
+                  role grant.</small
+                >
+              </div>
+            }
+            @if (['grant', 'channel'].includes(editor())) {
+              <label class="check"
+                ><input
+                  type="checkbox"
+                  name="descendants"
+                  [(ngModel)]="form['includeDescendants']"
+                />Include all facilities below this one</label
+              >
+            }
+            @if (['type', 'role', 'channel'].includes(editor())) {
+              <label class="check"
+                ><input type="checkbox" name="active" [(ngModel)]="form['active']" />Active</label
+              >
+            }
+            @if (editor() === 'restriction') {
+              <div class="form-group">
+                <label for="f-restriction">Restriction</label
+                ><select id="f-restriction" name="restriction" [(ngModel)]="form['kind']">
+                  <option value="ReadOnly">Read only</option>
+                  <option value="Suspended">Suspend chat access</option>
+                </select>
+              </div>
+            }
+            @if (['grant', 'restriction'].includes(editor())) {
+              <div class="form-group">
+                <label for="f-expiry"
+                  >Expires at <span class="optional">optional · your local time</span></label
+                ><input
+                  id="f-expiry"
+                  type="datetime-local"
+                  name="expiry"
+                  [(ngModel)]="form['expiresAt']"
+                />
+              </div>
+            }
+            @if (['restriction', 'removeRestriction'].includes(editor())) {
+              <div class="form-group full-width">
+                <label for="f-reason">Reason</label
+                ><textarea
+                  id="f-reason"
+                  name="reason"
+                  required
+                  minlength="3"
+                  maxlength="500"
+                  [(ngModel)]="form['reason']"
+                ></textarea>
+              </div>
+            }
+            @if (['removeAssignment', 'revokeGrant', 'removeRestriction'].includes(editor())) {
+              <p class="full-width">
+                This change affects {{ person(form['employeeId']) }} at
+                {{ path(form['facilityId']) }}. Existing records remain in the audit history.
+              </p>
+            }
+          </div>
+          <div class="form-actions">
+            <button class="btn btn-primary" type="submit" [disabled]="editForm.invalid || busy()">
+              {{ busy() ? 'Saving…' : 'Save changes' }}
+            </button>
+          </div>
+        </fieldset>
+      </form>
+    </section>
+  }
+  @switch (tab()) {
+    @case ('Structure') {
+      <div class="help">
+        <p>
+          Start with types such as Company, Unit, Plant, Area or Department—or use your own names.
+          Then build a tree with as many levels as you need.
+        </p>
+      </div>
+      <div class="tools">
+        <button
+          class="btn btn-primary"
+          (click)="open('facility')"
+          [disabled]="busy() || !d.types.length"
+        >
+          Add facility</button
+        ><button class="btn btn-secondary" (click)="open('type')" [disabled]="busy()">
+          Add facility type</button
+        ><input
+          aria-label="Find facility"
+          placeholder="Find facility…"
+          [ngModel]="search()"
+          (ngModelChange)="search.set($event)"
+        />
+      </div>
+      <div class="cards">
+        @for (f of facilities(); track f.id) {
+          <article class="card" [class.inactive]="!f.active">
+            <span class="badge"
+              >{{ typeName(f.typeId) }} · {{ f.active ? 'Active' : 'Archived' }}</span
+            >
+            <h3>{{ f.name }}</h3>
+            <small>{{ f.code }}</small>
+            <p class="path">{{ path(f.parentId) }}</p>
+            <div class="row-actions">
+              <button
+                class="btn btn-secondary"
+                (click)="open('facility', f)"
+                [disabled]="!f.active || busy()"
+              >
+                Edit</button
+              ><button class="btn btn-secondary" (click)="open('status', f)" [disabled]="busy()">
+                {{ f.active ? 'Archive branch' : 'Restore' }}
+              </button>
+            </div>
+          </article>
+        } @empty {
+          <div class="empty-state">
+            <h2>Create your facility structure</h2>
+            <p>Add a facility type first, then add your organization and its teams.</p>
+          </div>
+        }
+      </div>
+      <h2 class="subheading">Facility types</h2>
+      <div class="cards">
+        @for (t of d.types; track t.id) {
+          <article class="card">
+            <strong>{{ t.name }}</strong
+            ><small> · {{ t.code }} · {{ t.active ? 'Active' : 'Archived' }}</small>
+            <div class="row-actions">
+              <button class="btn btn-secondary" (click)="open('type', t)">Edit type</button>
+            </div>
+          </article>
+        }
+      </div>
+    }
+    @case ('People') {
+      <div class="tools">
+        <button class="btn btn-primary" (click)="open('assignment')" [disabled]="busy()">
+          Assign employee</button
+        ><button class="btn btn-secondary" (click)="previewMapping()" [disabled]="busy()">
+          Review existing plant & department
+        </button>
+      </div>
+      @if (mapping(); as m) {
+        <section class="panel">
+          <h2>Review suggested assignments</h2>
+          <p>
+            Only exact, unique matches are offered. Select each match you have reviewed. Existing
+            employee text is preserved.
+          </p>
+          <div class="table-scroll">
+            <table class="mapping">
+              <thead>
+                <tr>
+                  <th>Employee</th>
+                  <th>Existing location</th>
+                  <th>Match</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (r of m.rows; track r.employeeId) {
+                  <tr>
+                    <td>
+                      <label
+                        ><input
+                          type="checkbox"
+                          [disabled]="r.matches.length !== 1"
+                          [(ngModel)]="r.selected"
+                        />{{ r.employeeName }}</label
+                      >
+                    </td>
+                    <td>{{ r.plant }} / {{ r.department }}</td>
+                    <td>{{ r.matches.length === 1 ? r.matches[0].path : r.status }}</td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="3">All active employees have a primary assignment.</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <div class="form-actions">
+            <button class="btn btn-primary" (click)="applyMapping()" [disabled]="busy()">
+              Apply selected matches
+            </button>
+          </div>
+        </section>
+      }
+      <div class="table-container">
+        <table>
+          <thead>
+            <tr>
+              <th>Employee</th>
+              <th>Facility</th>
+              <th>Assignment</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (a of d.assignments; track a.id) {
+              <tr>
+                <td>{{ person(a.employeeId) }}</td>
+                <td>{{ path(a.facilityId) }}</td>
+                <td>{{ a.isPrimary ? 'Primary' : 'Additional' }}</td>
+                <td>
+                  <button class="btn btn-secondary" (click)="open('removeAssignment', a)">
+                    End assignment
+                  </button>
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="4">No assignments yet. Assign employees to their facilities.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+    @case ('Roles') {
+      <div class="help">
+        <p>
+          Member roles give assigned employees their everyday access. Scoped grants give selected
+          people access to a facility, optionally including its descendants. Restrictions override
+          both.
+        </p>
+      </div>
+      <div class="tools">
+        <button class="btn btn-primary" (click)="open('role')" [disabled]="busy()">
+          Add chat role</button
+        ><button class="btn btn-secondary" (click)="open('grant')" [disabled]="busy()">
+          Grant role
+        </button>
+      </div>
+      <div class="cards">
+        @for (r of d.roles; track r.id) {
+          <article class="card">
+            <h3>{{ r.name }}</h3>
+            <small>Rank {{ r.rank }} · {{ r.active ? 'Active' : 'Archived' }}</small>
+            <div class="pill-list">
+              @for (p of r.permissions; track p) {
+                <span>{{ labels[p] || p }}</span>
+              }
+            </div>
+            <button class="btn btn-secondary" (click)="open('role', r)">Edit role</button>
+          </article>
+        }
+      </div>
+      <h2 class="subheading">Scoped role grants</h2>
+      <div class="table-container">
+        <table>
+          <thead>
+            <tr>
+              <th>Employee</th>
+              <th>Role & scope</th>
+              <th>Expiry</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (g of d.grants; track g.id) {
+              <tr>
+                <td>{{ person(g.employeeId) }}</td>
+                <td>
+                  {{ roleName(g.roleId) }}<br /><small
+                    >{{ path(g.facilityId)
+                    }}{{ g.includeDescendants ? ' + descendants' : '' }}</small
+                  >
+                </td>
+                <td>{{ g.expiresAt ? (g.expiresAt | date: 'medium') : 'No expiry' }}</td>
+                <td>
+                  <button class="btn btn-secondary" (click)="open('revokeGrant', g)">Revoke</button>
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="4">No scoped role grants.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+    @case ('Channels') {
+      <div class="tools">
+        <button class="btn btn-primary" (click)="open('channel')" [disabled]="busy()">
+          Add channel</button
+        ><button
+          class="btn btn-secondary"
+          (click)="open('restriction', { kind: 'ReadOnly' })"
+          [disabled]="busy()"
+        >
+          Restrict employee
+        </button>
+      </div>
+      <div class="cards">
+        @for (c of chat().channels; track c.id) {
+          <article class="card">
+            <span class="badge">{{ c.kind }} · {{ c.active ? 'Active' : 'Archived' }}</span>
+            <h3>{{ c.name }}</h3>
+            <p class="path">
+              {{ path(c.facilityId) }}{{ c.includeDescendants ? ' + descendants' : '' }}
+            </p>
+            <small>{{ roleName(c.memberRoleId) }}</small>
+            <div class="row-actions">
+              <button class="btn btn-secondary" (click)="open('channel', c)">Edit channel</button>
+            </div>
+          </article>
+        } @empty {
+          <div class="empty-state">
+            <h2>Create a place to talk</h2>
+            <p>Choose a facility, an audience and a member role for your first channel.</p>
+          </div>
+        }
+      </div>
+      <section class="panel subheading">
+        <h2>Check a person's access</h2>
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="preview-person">Employee</label
+            ><select id="preview-person" [(ngModel)]="previewEmployee">
+              <option [ngValue]="null">Choose employee</option>
+              @for (e of employees(); track e.employeeId) {
+                <option [ngValue]="e.employeeId">{{ e.employeeName }}</option>
+              }
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="preview-channel">Channel</label
+            ><select id="preview-channel" [(ngModel)]="previewChannel">
+              <option [ngValue]="null">Choose channel</option>
+              @for (c of chat().channels; track c.id) {
+                <option [ngValue]="c.id">{{ c.name }}</option>
+              }
+            </select>
+          </div>
+        </div>
+        <div class="form-actions">
+          <button
+            class="btn btn-secondary"
+            (click)="checkAccess()"
+            [disabled]="busy() || !previewEmployee || !previewChannel"
+          >
+            Check access
+          </button>
+        </div>
+        @if (preview(); as p) {
+          <p role="status">
+            <strong>{{ p.canRead ? 'Can read' : 'Cannot read' }}</strong> · {{ p.explanation }}
+          </p>
+          <div class="pill-list">
+            @for (right of p.permissions; track right) {
+              <span>{{ labels[right] || right }}</span>
+            }
+          </div>
+        }
+      </section>
+      <h2 class="subheading">Active restrictions</h2>
+      <div class="table-container">
+        <table>
+          <thead>
+            <tr>
+              <th>Employee</th>
+              <th>Scope & restriction</th>
+              <th>Reason / expiry</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (r of chat().restrictions; track r.id) {
+              <tr>
+                <td>{{ person(r.employeeId) }}</td>
+                <td>
+                  {{ r.kind }}<br /><small>{{
+                    r.channelId ? 'Channel #' + r.channelId : path(r.facilityId)
+                  }}</small>
+                </td>
+                <td>
+                  {{ r.reason }}<br /><small>{{
+                    r.expiresAt ? (r.expiresAt | date: 'medium') : 'No expiry'
+                  }}</small>
+                </td>
+                <td>
+                  <button class="btn btn-secondary" (click)="open('removeRestriction', r)">
+                    Remove restriction
+                  </button>
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="4">No active restrictions.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+    @case ('History') {
+      <p>Latest 100 configuration and moderation events.</p>
+      <div class="table-container">
+        <table>
+          <thead>
+            <tr>
+              <th>When</th>
+              <th>Who</th>
+              <th>Action</th>
+              <th>Record</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (a of history(); track a.id) {
+              <tr>
+                <td>{{ a.createdOn | date: 'medium' }}</td>
+                <td>{{ person(a.actorId) }}</td>
+                <td>{{ a.action }}</td>
+                <td>{{ a.entity }} #{{ a.entityId }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  }
+} @else {
+  <div class="empty-state">
+    {{ busy() ? 'Loading facilities…' : 'Unable to load settings. Use Refresh to retry.' }}
+  </div>
+}

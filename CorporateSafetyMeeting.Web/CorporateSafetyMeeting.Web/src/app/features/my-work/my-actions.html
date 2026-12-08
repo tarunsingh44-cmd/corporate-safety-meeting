@@ -1,0 +1,88 @@
+<div class="page-header">
+  <div>
+    <span class="eyebrow">Your work</span>
+    <h1>My action items</h1>
+    <p>Everything assigned to you from every meeting, and updates from your organizers.</p>
+  </div>
+  <div class="header-actions"><button type="button" class="btn btn-secondary" (click)="load()" [disabled]="loading()">Refresh</button></div>
+</div>
+
+@if (error()) { <p class="alert alert-error" role="alert">{{ error() }}</p> }
+@if (success()) { <p class="alert alert-success" role="status">{{ success() }}</p> }
+@if (loading() && !page()) { <p class="state-message" role="status">Loading your action items…</p> }
+
+@if (page()) {
+  <div class="tiles">
+    <div><span>To do</span><strong>{{ todo().length }}</strong></div>
+    <div [class.warn]="overdue() > 0"><span>Overdue</span><strong>{{ overdue() }}</strong></div>
+    <div><span>Done</span><strong>{{ done().length }}</strong></div>
+  </div>
+
+  <div class="layout">
+    <section class="panel" aria-labelledby="list-title">
+      <div class="list-head">
+        <h2 id="list-title" class="visually-hidden">Action items</h2>
+        <div class="segmented-control" role="group" aria-label="Show">
+          <button type="button" [class.selected]="tab() === 'todo'" [attr.aria-pressed]="tab() === 'todo'" (click)="tab.set('todo')">To do <span>{{ todo().length }}</span></button>
+          <button type="button" [class.selected]="tab() === 'done'" [attr.aria-pressed]="tab() === 'done'" (click)="tab.set('done')">Done <span>{{ done().length }}</span></button>
+        </div>
+      </div>
+      <ul class="items">
+        @for (a of shown(); track a.view.item.meetingActionItemId) {
+          <li [class.late]="a.view.isOverdue">
+            <div class="tags">
+              <span class="badge">{{ a.view.item.statusName }}</span>
+              <span class="badge priority">{{ a.view.item.priorityName }}</span>
+              <span class="due" [class.overdue]="a.view.isOverdue">{{ dueText(a.view.item.targetDate) }}@if (a.view.isOverdue) { · overdue }</span>
+            </div>
+            <p class="what">{{ a.view.item.actionDescription }}</p>
+            <p class="from">
+              From <a [routerLink]="['/meeting-actions', a.view.item.meetingOccurrenceId]">{{ a.meetingTitle }}</a> · {{ a.meetingCode }} · {{ meetingDate(a.meetingStart) }}
+              @if (a.view.item.agendaTitle) { · Topic: {{ a.view.item.agendaTitle }} }
+            </p>
+            @if (a.view.item.closedOn) { <p class="from">{{ a.view.item.statusName }} {{ when(a.view.item.closedOn) }}{{ a.view.item.closedByName ? ' by ' + a.view.item.closedByName : '' }}</p> }
+            @if (completing() === a.view.item.meetingActionItemId) {
+              <div class="complete">
+                <label [for]="'complete-note-' + a.view.item.meetingActionItemId">What was done? <span aria-hidden="true">*</span></label>
+                <textarea [id]="'complete-note-' + a.view.item.meetingActionItemId" rows="2" maxlength="2000" [(ngModel)]="note" placeholder="Example: Guard replaced and checked by the line supervisor"></textarea>
+                <div class="row">
+                  <button type="button" class="btn btn-secondary" (click)="completing.set(null)" [disabled]="busy() !== null">Cancel</button>
+                  <button type="button" class="btn btn-primary" (click)="complete(a)" [disabled]="busy() !== null">{{ busy() === a.view.item.meetingActionItemId ? 'Saving…' : 'Mark complete' }}</button>
+                </div>
+              </div>
+            } @else if (a.view.allowedActions.length) {
+              <div class="row">
+                @if (a.view.allowedActions.includes('start')) { <button type="button" class="btn btn-secondary" (click)="start(a)" [disabled]="busy() !== null">{{ busy() === a.view.item.meetingActionItemId ? 'Saving…' : 'Start' }}</button> }
+                @if (a.view.allowedActions.includes('complete')) { <button type="button" class="btn btn-primary" (click)="openComplete(a)" [disabled]="busy() !== null">Complete…</button> }
+              </div>
+            } @else if (tab() === 'todo') {
+              <p class="hint">This action can be updated once its meeting has started. Ask the organizer if it should change.</p>
+            }
+          </li>
+        } @empty {
+          <li class="empty">{{ tab() === 'todo' ? 'Nothing to do. New action items assigned to you will appear here.' : 'No completed or cancelled action items yet.' }}</li>
+        }
+      </ul>
+    </section>
+
+    <section class="panel updates" aria-labelledby="updates-title">
+      <div class="list-head">
+        <h2 id="updates-title">Updates @if (unread()) { <span class="badge new">{{ unread() }} new</span> }</h2>
+        @if (unread()) { <button type="button" class="text-button" (click)="readAll()" [disabled]="busy() !== null">Mark all as read</button> }
+      </div>
+      <ul class="notices">
+        @for (n of notices(); track n.id) {
+          <li [class.unread]="!n.readOn">
+            <button type="button" (click)="openNotice(n)">
+              <strong>{{ noticeTitle(n) }}</strong>
+              @if (n.note && n.kind !== 'MinutesApproved') { <span class="note">{{ n.note }}</span> }
+              <small>{{ n.meetingTitle }} · {{ n.meetingCode }}@if (n.kind === 'ActionOverdue' && n.targetDate) { · {{ dueText(n.targetDate) }} }</small>
+              <small>{{ when(n.createdOn) }}</small>
+            </button>
+          </li>
+        } @empty { <li class="empty">No updates yet.</li> }
+      </ul>
+      @if (nextBeforeId()) { <button type="button" class="btn btn-secondary more" (click)="moreNotices()" [disabled]="busy() !== null">Show older updates</button> }
+    </section>
+  </div>
+}

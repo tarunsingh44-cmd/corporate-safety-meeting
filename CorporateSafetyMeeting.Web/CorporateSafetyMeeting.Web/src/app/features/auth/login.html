@@ -1,0 +1,33 @@
+<main class="auth-page">
+  <section class="auth-story" aria-label="SafetyMeet">
+    <a class="auth-brand" routerLink="/login"><span aria-hidden="true">✓</span> SafetyMeet</a>
+    <div><p class="eyebrow">YOUR SAFETY WORKSPACE</p><h1>Your meetings.<br>One workspace.</h1><p>A simpler way to plan, meet and follow through.</p></div>
+    <div class="auth-features"><div><strong>Plan with clarity</strong><p>Schedules, people and agendas in one place.</p></div><div><strong>Bring your team together</strong><p>Video meetings with attendance built in.</p></div><div><strong>Keep work moving</strong><p>Clear decisions, owners and next steps.</p></div></div><p class="auth-caption">Corporate Safety Meeting</p>
+  </section>
+  <section class="auth-form-panel">
+    <div class="auth-form-wrap">
+      <p class="eyebrow">{{ auth.session()?.setupRequired ? 'LET’S GET STARTED' : 'WELCOME BACK' }}</p>
+      <h2>{{ auth.session()?.setupRequired ? 'Create your workspace account' : 'Sign in to SafetyMeet' }}</h2>
+      <p class="auth-intro">{{ auth.session()?.setupRequired ? 'Set up the administrator account for your personal project.' : 'Enter your username and password to continue.' }}</p>
+      <p *ngIf="error()" class="alert alert-error" role="alert">{{ error() }}</p>
+      <p *ngIf="message()" class="alert alert-success" role="status">{{ message() }}</p>
+      <p *ngIf="busy() && !ready()" role="status">Connecting to your workspace…</p>
+      <button *ngIf="!ready() && !busy()" type="button" class="btn btn-primary" (click)="load()">Retry connection</button>
+      <p *ngIf="ready() && auth.session()?.setupRequired && !auth.session()?.setupAvailable" class="alert alert-error">Administrator setup is not enabled. Configure Authentication:SetupKey on the API, then restart it.</p>
+      <form *ngIf="ready() && (!auth.session()?.setupRequired || auth.session()?.setupAvailable)" (ngSubmit)="submit()" #form="ngForm">
+        <ng-container *ngIf="auth.session()?.setupRequired">
+          <div class="form-group"><label for="setup-key">Local setup key</label><input id="setup-key" name="setupKey" type="password" [(ngModel)]="setupKey" required maxlength="256" autocomplete="off"><small>Open .local/setup.key in the API project and paste its contents here. This key is used once.</small></div>
+          <div class="form-group"><label for="display-name">Your name</label><input id="display-name" name="displayName" [(ngModel)]="displayName" required maxlength="100" autocomplete="name"></div>
+          <div class="form-group"><label for="account-email">Email</label><input id="account-email" name="email" type="email" [(ngModel)]="email" required email maxlength="150" autocomplete="email"></div>
+          <div class="form-group"><label for="existing-employee">Existing employee code <span>(optional)</span></label><input id="existing-employee" name="employeeCode" [(ngModel)]="employeeCode" maxlength="50"><small>Leave blank to create an employee record for yourself.</small></div>
+        </ng-container>
+        <div class="form-group"><label for="username">Username</label><input id="username" name="username" [(ngModel)]="username" required maxlength="64" [pattern]="auth.session()?.setupRequired ? '[a-zA-Z0-9._-]{3,64}' : '.*'" autocomplete="username" autocapitalize="none" spellcheck="false"><small *ngIf="auth.session()?.setupRequired">3–64 letters, numbers, dots, underscores or hyphens.</small></div>
+        <div class="form-group"><label for="password">Password</label><div class="password-field"><input id="password" name="password" [type]="showPassword() ? 'text' : 'password'" [(ngModel)]="password" required [minlength]="auth.session()?.setupRequired ? 12 : 1" maxlength="128" [autocomplete]="auth.session()?.setupRequired ? 'new-password' : 'current-password'"><button type="button" (click)="showPassword.set(!showPassword())" [attr.aria-pressed]="showPassword()" [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'">{{ showPassword() ? 'Hide' : 'Show' }}</button></div><small *ngIf="auth.session()?.setupRequired">Use 12–128 characters. A long, unique passphrase works well.</small></div>
+        <div *ngIf="auth.session()?.setupRequired" class="form-group"><label for="confirm-password">Confirm password</label><input id="confirm-password" name="confirmPassword" type="password" [(ngModel)]="confirmPassword" required maxlength="128" autocomplete="new-password"></div>
+        <button type="submit" class="btn btn-primary auth-submit" [disabled]="busy() || form.invalid">{{ busy() ? 'Please wait…' : auth.session()?.setupRequired ? 'Create administrator account' : 'Sign in' }}</button>
+      </form>
+      <p *ngIf="!auth.session()?.setupRequired" class="auth-footnote">Need an account or a password reset? Contact your workspace administrator.</p>
+      
+    </div>
+  </section>
+</main>

@@ -1,0 +1,27 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+p {
+  font-size: 0.8125rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.chat-presence {
+  margin: 10px 0 0;
+}
+.activity-live::before {
+  content: '●';
+  color: var(--accent);
+  margin-right: 7px;
+}
+.chat-typing {
+  min-height: 24px;
+  margin: 0;
+  padding: 0 24px 8px;
+}
+@media (max-width: 850px) {
+  .chat-typing {
+    padding-inline: 16px;
+  }
+}

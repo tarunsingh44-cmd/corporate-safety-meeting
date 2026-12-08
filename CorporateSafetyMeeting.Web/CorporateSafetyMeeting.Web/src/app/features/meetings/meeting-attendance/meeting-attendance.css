@@ -1,0 +1,41 @@
+:host { display: block; min-width: 0; }
+.review-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 26px; }
+.review-stats { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 14px; margin: 22px 0; }
+.review-stats div { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; }
+.review-stats span { display: block; color: var(--muted); font-size:.875rem; }
+.review-stats strong { display: block; font-size: 30px; font-weight: 650; margin-top: 9px; }
+.review-stats div:nth-child(2) { background: var(--accent-soft); border-color: #cfe6dc; }
+.review-filters { display: grid; grid-template-columns: minmax(0,1fr) minmax(180px,.5fr); gap: 16px; margin-bottom: 24px; }
+.person-card { border: 1px solid var(--border); border-radius: 10px; margin-top: 14px; overflow: hidden; }
+.person-heading { padding: 18px; display: flex; justify-content: space-between; gap: 14px; }
+.person-identity { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.person-avatar { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; flex-shrink: 0; background: var(--accent-soft); color: var(--accent); font-weight: 650; }
+.person-heading h3 { margin: 0 0 3px; overflow-wrap: anywhere; }
+.person-heading p { margin: 0; font-size:.875rem; overflow-wrap: anywhere; }
+.person-flags { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; align-items: center; }
+.review-warning { font-size:.875rem; color: var(--danger); font-weight: 650; }
+.record-details { border-top: 1px solid var(--border); }
+.record-details summary { padding: 15px 18px; cursor: pointer; font-size:.875rem; color: var(--muted); background: #f8fafc; }
+.record-details summary span { margin-right: 20px; line-height: 1.9; }
+.record-status { font-weight: 650; color: var(--ink); }
+.record-clocks { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 15px; padding: 0 18px; }
+dt { font-size:.875rem; color: var(--muted); margin: 8px 0; } dd { margin: 0; font-size:.875rem; overflow-wrap: anywhere; }
+.heartbeat { display: block; white-space: normal; }
+.unrecorded, .record-note { margin: 0; padding: 4px 18px 18px; font-size:.875rem; }
+.review-notes p { font-size:.875rem; margin: 8px 0; }
+.scope-note { padding: 14px 18px; background: var(--accent-soft); border-radius: 9px; }
+.scope-note p { margin: 6px 0; }
+.reviewed-outcome { background: var(--accent-soft); border-left: 3px solid var(--accent); margin: 0 18px 14px; padding: 16px; border-radius: 6px; }
+.reviewed-outcome h4, .correction-form h4, .correction-history h4 { margin: 6px 0 10px; }
+.review-reason { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0; }
+.correction-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 18px 16px; }
+.correction-form, .correction-history { margin: 0 18px 18px; padding: 20px; background: #f8fafc; border: 1px solid var(--border); border-radius: 8px; }
+.correction-form fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.correction-form .correction-actions { padding: 16px 0 0; }
+.correction-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
+.review-confirm { display: flex; gap: 10px; align-items: flex-start; font-size:.875rem; margin-top: 16px; }
+.review-confirm input { width: auto; min-height: auto; margin: 3px 0 0; accent-color: var(--accent); }
+.correction-history article { border-top: 1px solid var(--border); padding: 14px 0; font-size:.875rem; }
+@media (max-width: 600px) { .correction-fields { grid-template-columns: 1fr; } .correction-form, .correction-history { padding: 14px; margin: 0 10px 14px; } }
+@media (max-width: 750px) { .review-stats { grid-template-columns: repeat(2,minmax(0,1fr)); } .person-heading { flex-direction: column; } .person-flags { justify-content: flex-start; } }
+@media (max-width: 500px) { .review-filters, .record-clocks { grid-template-columns: minmax(0,1fr); } .review-stats div { padding: 14px; } .review-top .btn { padding: 9px 11px; } .record-details summary span { margin-right: 12px; } }

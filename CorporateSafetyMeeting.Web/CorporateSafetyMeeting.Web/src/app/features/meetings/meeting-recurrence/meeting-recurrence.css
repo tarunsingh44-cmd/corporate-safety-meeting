@@ -1,0 +1,7 @@
+﻿#recurrence-series { margin-top: 10px; }
+.weekdays { display: flex; gap: 12px 20px; flex-wrap: wrap; margin: 12px 0; }
+.weekdays label { display: flex; align-items: center; gap: 6px; font-weight: 400; }
+form { border-top: 1px solid var(--border); margin-top: 20px; padding-top: 20px; }
+.rule-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--border); padding: 8px 0 16px; }
+.rule-row p { overflow-wrap: anywhere; font-size:.875rem; }
+@media (max-width: 650px) { .rule-row { align-items: flex-start; flex-direction: column; } }

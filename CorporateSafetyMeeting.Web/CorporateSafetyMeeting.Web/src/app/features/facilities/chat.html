@@ -1,0 +1,614 @@
+<header class="page-header">
+  <div>
+    <span class="eyebrow">Stay connected</span>
+    <h1>Chat</h1>
+    <p>Conversations with the people in your workplace.</p>
+  </div>
+  <div class="header-actions">
+    <button class="btn btn-secondary" (click)="editGroups()" [disabled]="busy() || !!pending()">
+      Private groups
+    </button>
+    <span class="live" role="status">{{ status() }}</span
+    ><button class="btn btn-secondary" (click)="toggleNotices()">
+      Mentions & notices <span class="count" *ngIf="noticeCount()">{{ noticeCount() }}</span>
+    </button>
+  </div>
+</header>
+@if (error()) {
+  <p class="alert alert-error" role="alert">{{ error() }}</p>
+}
+@if (notice()) {
+  <p class="alert alert-info" role="status">{{ notice() }}</p>
+}
+@if (showGroups()) {
+  <app-chat-groups
+    [channels]="channels()"
+    [employeeId]="employee()"
+    [initialGroup]="groupEditorId"
+    (closePanel)="showGroups.set(false)"
+    (changed)="groupChanged()"
+    (openConversation)="openGroup($event)"
+  />
+}
+<div class="chat-layout" [class.has-selection]="selected() || showNotices()">
+  <aside class="channel-list" aria-label="Chat channels">
+    <input
+      aria-label="Find channel"
+      placeholder="Find a channel…"
+      [ngModel]="channelSearch()"
+      (ngModelChange)="channelSearch.set($event)"
+    />
+    @for (group of channelGroups(); track group.name) {
+      <h2>{{ group.name }}</h2>
+      @for (c of group.channels; track c.id) {
+        <button
+          class="channel-button"
+          [class.selected]="selected() === c.id"
+          [attr.aria-pressed]="selected() === c.id"
+          (click)="select(c.id)"
+          [disabled]="busy() || !!pending()"
+        >
+          <span
+            >{{ c.kind === 'Announcements' ? '◉ ' : c.kind === 'Direct' ? '↔ ' : '# '
+            }}{{ c.name }}</span
+          >
+          @if (c.unread) {
+            <span class="count" [attr.aria-label]="c.unread + ' unread messages'">{{
+              c.unread
+            }}</span>
+          }
+        </button>
+      }
+    }
+    @if (!channels().length) {
+      <p>No channels available yet. An administrator can assign your facility and chat access.</p>
+      @if (auth.isAdministrator()) {
+        <a routerLink="/facilities">Set up facilities & chat</a>
+      }
+    }
+    <button class="btn btn-secondary" (click)="refresh()" [disabled]="busy()">
+      Refresh channels
+    </button>
+  </aside>
+  <section class="conversation" aria-label="Conversation">
+    @if (showNotices()) {
+      <div class="conversation-header">
+        <button class="btn btn-secondary mobile-back" (click)="showNotices.set(false); back()">
+          ← Channels
+        </button>
+        <h2>Mentions & notices</h2>
+        <p>
+          Your latest 100 mentions, replies and announcements. Opening a notice does not acknowledge
+          it.
+        </p>
+      </div>
+      <div class="notice-list">
+        @for (n of notices(); track n.id) {
+          <button class="notice-item" (click)="select(n.channelId)">
+            <span class="badge">{{ n.kind }}</span>
+            <p>{{ n.body }}</p>
+            <small
+              >{{
+                n.requiresAcknowledgement
+                  ? n.acknowledgedOn
+                    ? 'Acknowledged'
+                    : 'Acknowledgement requested'
+                  : n.seenOn
+                    ? 'Seen'
+                    : 'Unread'
+              }}
+              · Open channel</small
+            >
+          </button>
+        } @empty {
+          <div class="empty-state">
+            <h2>You're all caught up</h2>
+            <p>Mentions, replies and announcements will appear here.</p>
+          </div>
+        }
+      </div>
+    } @else if (conversation(); as c) {
+      <app-chat-alert-settings [channelId]="selected()" />
+      <div class="conversation-header">
+        <button
+          class="btn btn-secondary mobile-back"
+          (click)="back()"
+          [disabled]="busy() || !!pending()"
+        >
+          ← Channels
+        </button>
+        <h2>
+          {{ c.channel.kind === 'Announcements' ? '◉ ' : c.channel.kind === 'Direct' ? '↔ ' : '# '
+          }}{{ c.channel.name }}
+        </h2>
+        <p>
+          {{ c.channel.facilityPath }} · {{ c.memberCount }} people{{
+            c.channel.kind === 'Direct'
+              ? ' · Only the two participants can read this conversation'
+              : c.channel.kind === 'Group'
+                ? ' · Private group, added members only'
+                : ''
+          }}
+        </p>
+        <app-chat-activity [activity]="liveActivity"></app-chat-activity>
+        <form class="toolbar" (ngSubmit)="search()">
+          <input
+            aria-label="Search messages"
+            name="query"
+            placeholder="Search this conversation…"
+            maxlength="100"
+            [(ngModel)]="query"
+          /><button class="btn btn-secondary" type="submit" [disabled]="loading()">Search</button
+          ><button
+            class="btn btn-secondary"
+            type="button"
+            (click)="markRead()"
+            [disabled]="busy() || older() || !!query || !!thread() || !c.messages.length"
+          >
+            Mark as read</button
+          ><button class="btn btn-secondary" type="button" (click)="showTools.set(!showTools())">
+            People & tools
+          </button>
+        </form>
+      </div>
+      @if (showTools()) {
+        <section class="tool-panel">
+          <h3>People & tools</h3>
+          @if (c.channel.kind === 'Group') {
+            <button
+              class="btn btn-secondary"
+              (click)="editGroups(c.channel.id)"
+              [disabled]="busy() || !!pending()"
+            >
+              Group members & settings
+            </button>
+          }
+          <p>
+            <small
+              >{{ c.members.length }} of {{ c.memberCount }} people shown. Private messages require
+              both people to have permission in this channel.</small
+            >
+          </p>
+          @if (
+            can('directMessage') &&
+            (c.channel.kind === 'Discussion' || c.channel.kind === 'Announcements')
+          ) {
+            <div class="toolbar">
+              <select aria-label="Direct message colleague" [(ngModel)]="directEmployee">
+                <option [ngValue]="null">Choose colleague</option>
+                @for (p of c.members; track p.employeeId) {
+                  @if (p.employeeId !== employee()) {
+                    <option [ngValue]="p.employeeId">
+                      {{ p.employeeName }} · {{ p.employeeCode }}
+                    </option>
+                  }
+                }</select
+              ><button
+                class="btn btn-secondary"
+                (click)="direct()"
+                [disabled]="!directEmployee || busy()"
+              >
+                Open private chat
+              </button>
+            </div>
+          }
+          <div class="toolbar">
+            @if (can('moderate') || can('restrict')) {
+              <button class="btn btn-secondary" (click)="loadModeration()">
+                Review reports & restrictions
+              </button>
+            }
+            @if (can('restrict') && c.channel.kind !== 'Direct') {
+              <button class="btn btn-secondary" (click)="openAction('restrict')">
+                Restrict someone
+              </button>
+            }
+          </div>
+          <details>
+            <summary>Channel members</summary>
+            <p>
+              @for (p of c.members; track p.employeeId) {
+                <span>{{ p.employeeName }} · {{ p.employeeCode }}<br /></span>
+              }
+            </p>
+          </details>
+          @if (moderation(); as mod) {
+            <h3>Reports</h3>
+            @for (r of mod.reports; track r.id) {
+              <article class="report">
+                <strong>{{ r.resolvedOn ? 'Resolved' : 'Needs review' }}</strong>
+                <p>{{ r.snapshotBody }}</p>
+                <small>Report: {{ r.reason }}</small>
+                @if (!r.resolvedOn) {
+                  <div class="toolbar">
+                    <button class="btn btn-secondary" (click)="openAction('resolve', undefined, r)">
+                      Review report
+                    </button>
+                  </div>
+                } @else {
+                  <p>{{ r.resolution }}</p>
+                }
+              </article>
+            } @empty {
+              <p>No reports.</p>
+            }
+            <h3>Restrictions</h3>
+            @for (r of mod.restrictions; track r.id) {
+              @if (r.active) {
+                <article class="report">
+                  <strong>{{ r.employeeName || memberName(r.employeeId) }} · {{ r.kind }}</strong>
+                  <p>{{ r.reason }}</p>
+                  <small>{{ r.expiresAt ? (r.expiresAt | date: 'medium') : 'No expiry' }}</small
+                  ><button
+                    class="btn btn-secondary"
+                    (click)="openAction('unrestrict', undefined, undefined, r)"
+                  >
+                    Remove restriction
+                  </button>
+                </article>
+              }
+            }
+          }
+        </section>
+      }
+      @if (action(); as a) {
+        <section class="panel-inline">
+          <h3>
+            {{
+              a.kind === 'remove'
+                ? 'Remove message'
+                : a.kind === 'report'
+                  ? 'Report message'
+                  : a.kind === 'resolve'
+                    ? 'Resolve report'
+                    : a.kind === 'unrestrict'
+                      ? 'Remove restriction'
+                      : 'Restrict employee'
+            }}
+          </h3>
+          <form #actionForm="ngForm" (ngSubmit)="applyAction()">
+            <fieldset [disabled]="busy()">
+              @if (a.kind === 'restrict') {
+                <div class="form-grid">
+                  <div class="form-group">
+                    <label for="restrict-person">Employee</label
+                    ><select
+                      id="restrict-person"
+                      name="employee"
+                      required
+                      [(ngModel)]="restrictEmployee"
+                    >
+                      <option [ngValue]="null">Choose employee</option>
+                      @for (p of c.members; track p.employeeId) {
+                        @if (p.employeeId !== employee()) {
+                          <option [ngValue]="p.employeeId">{{ p.employeeName }}</option>
+                        }
+                      }
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label for="restrict-kind">Restriction in this channel</label
+                    ><select id="restrict-kind" name="kind" [(ngModel)]="restrictKind">
+                      <option value="ReadOnly">Read only</option>
+                      <option value="Suspended">Suspend access</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label for="restrict-expiry">Expiry · optional, local time</label
+                    ><input
+                      id="restrict-expiry"
+                      name="expiry"
+                      type="datetime-local"
+                      [(ngModel)]="restrictExpiry"
+                    />
+                  </div>
+                </div>
+              }
+              <div class="form-group">
+                <label for="chat-reason">Reason</label
+                ><textarea
+                  id="chat-reason"
+                  name="reason"
+                  required
+                  minlength="3"
+                  maxlength="500"
+                  [(ngModel)]="reason"
+                ></textarea>
+              </div>
+              @if (a.kind === 'resolve') {
+                <label
+                  ><input type="checkbox" name="removeReported" [(ngModel)]="removeReported" />
+                  Remove the reported message</label
+                >
+              }
+              @if (a.kind === 'report' && c.channel.kind === 'Direct') {
+                <p>
+                  Reporting shares this message's text with moderators of the source facility
+                  channel. Other private messages remain private.
+                </p>
+              }
+              <div class="form-actions">
+                <button type="button" class="btn btn-secondary" (click)="action.set(null)">
+                  Cancel</button
+                ><button
+                  type="submit"
+                  class="btn btn-primary"
+                  [disabled]="actionForm.invalid || busy()"
+                >
+                  Confirm action
+                </button>
+              </div>
+            </fieldset>
+          </form>
+        </section>
+      }
+      @if (c.pins.length) {
+        <details class="pin-list">
+          <summary>{{ c.pins.length }} pinned messages</summary>
+          @for (p of c.pins; track p.id) {
+            <button (click)="viewThread(p.replyToId ?? p.id)">
+              {{ p.senderName }}: {{ p.body || 'Image' }}
+            </button>
+          }
+        </details>
+      }
+      @if (thread()) {
+        <div class="reply-bar">
+          <span>Reply thread</span
+          ><button class="mini" (click)="viewThread(null)">Back to all messages</button>
+        </div>
+      }
+      @if (activity()) {
+        <button class="mini" (click)="loadMessages(true)">Refresh to latest messages</button>
+      }
+      <div
+        id="chat-messages"
+        class="messages"
+        tabindex="0"
+        aria-label="Message history"
+        [attr.aria-busy]="loading()"
+      >
+        @if (c.hasMore) {
+          <button
+            class="btn btn-secondary"
+            (click)="loadMessages(false, true)"
+            [disabled]="loading()"
+          >
+            Load older messages
+          </button>
+        }
+        @for (m of c.messages; track m.id) {
+          <app-chat-message
+            [m]="m"
+            [permissions]="c.permissions"
+            [members]="c.members"
+            [busy]="busy()"
+            [pending]="!!pending()"
+            (action)="messageAction($event)"
+          ></app-chat-message>
+        } @empty {
+          <div class="empty-state">
+            <h3>{{ query ? 'No matching messages' : 'Start the conversation' }}</h3>
+            <p>
+              {{
+                query
+                  ? 'Try another search.'
+                  : 'Messages and attachments shared here are saved for this channel.'
+              }}
+            </p>
+          </div>
+        }
+      </div>
+      <app-chat-activity [activity]="liveActivity" kind="typing"></app-chat-activity>
+      @if (c.restriction) {
+        <div class="read-only">
+          {{ c.restriction }}. You can read available messages and acknowledge announcements.
+        </div>
+      }
+      @if (canCompose() || editing()) {
+        <form class="composer" (ngSubmit)="send()">
+          @if (reply(); as r) {
+            <div class="reply-bar">
+              <div>
+                Replying to {{ r.senderName }}
+                <p>{{ r.body | slice: 0 : 130 }}</p>
+              </div>
+              <button
+                class="mini"
+                type="button"
+                (click)="reply.set(null); audience.set(null)"
+                [disabled]="busy() || !!pending()"
+              >
+                Cancel reply
+              </button>
+            </div>
+          }
+          @if (editing()) {
+            <div class="reply-bar">
+              <span>Editing your message</span
+              ><button class="mini" type="button" (click)="cancelDraft()" [disabled]="busy()">
+                Cancel edit
+              </button>
+            </div>
+          }
+          @if (pending() && !busy()) {
+            <div class="alert alert-info">
+              The send result is uncertain. Retry safely with the same message, or check the
+              conversation before unlocking your draft.
+              <button type="button" class="mini" (click)="discard()">Unlock draft</button>
+            </div>
+          }
+          <fieldset [disabled]="busy() || !!pending()">
+            <label class="visually-hidden" for="chat-body">Message</label
+            ><textarea
+              id="chat-body"
+              name="body"
+              maxlength="4000"
+              [ngModel]="body"
+              (ngModelChange)="composerChanged($event)"
+              (blur)="liveActivity.stopTyping()"
+              [placeholder]="
+                c.channel.kind === 'Announcements' && !reply()
+                  ? 'Write an announcement…'
+                  : 'Write a message…'
+              "
+            ></textarea>
+            @if (!editing()) {
+              <div class="composer-tools">
+                @if (can('upload')) {
+                  <label class="btn btn-secondary file-picker"
+                    >Add image<input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      multiple
+                      aria-label="Add images"
+                      (change)="upload($event)"
+                  /></label>
+                  <label class="btn btn-secondary file-picker"
+                    >Add document<input
+                      type="file"
+                      accept=".pdf,.docx,.xlsx,.pptx"
+                      multiple
+                      aria-label="Add documents"
+                      (change)="upload($event, true)"
+                  /></label>
+                }
+                @if (can('mention')) {
+                  <select aria-label="Mention colleague" name="mention" [(ngModel)]="mentionId">
+                    <option [ngValue]="null">Mention someone</option>
+                    @for (p of c.members; track p.employeeId) {
+                      <option [ngValue]="p.employeeId">{{ p.employeeName }}</option>
+                    }</select
+                  ><button
+                    class="mini"
+                    type="button"
+                    (click)="addMention()"
+                    [disabled]="!mentionId || mentionIds.length >= 20"
+                  >
+                    Add mention
+                  </button>
+                }
+                @if (can('mentionAll')) {
+                  <label class="check"
+                    ><input
+                      name="everyone"
+                      type="checkbox"
+                      [(ngModel)]="mentionEveryone"
+                      (ngModelChange)="audience.set(null)"
+                    />Notify everyone</label
+                  >
+                }
+                @if (c.channel.kind === 'Announcements' && !reply()) {
+                  <label class="check"
+                    ><input
+                      type="checkbox"
+                      name="acknowledgement"
+                      [(ngModel)]="requiresAcknowledgement"
+                    />Ask for acknowledgement</label
+                  >
+                }
+              </div>
+              <div class="composer-tools">
+                @for (id of mentionIds; track id) {
+                  <button class="mini" type="button" (click)="removeMention(id)">
+                    &#64;{{ memberName(id) }} ×
+                  </button>
+                }
+              </div>
+              @if (files().length) {
+                <div class="draft-files">
+                  @for (f of files(); track f.id) {
+                    <div class="draft-file">
+                      @if (f.kind !== 'Document') {
+                        <img [src]="image(f.id)" [alt]="f.name" />
+                      }
+                      <span>{{ f.name }}{{ f.kind === 'Document' ? ' · Scan passed' : '' }}</span
+                      ><button
+                        type="button"
+                        class="mini"
+                        (click)="removeFile(f.id)"
+                        [attr.aria-label]="'Remove ' + f.name"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  }
+                </div>
+              }
+            }
+          </fieldset>
+          @if (uploadStatus()) {
+            <p class="alert alert-info" role="status">{{ uploadStatus() }}</p>
+          }
+          @if (needsAudience()) {
+            <div class="audience">
+              @if (audience(); as a) {
+                <strong>Audience reviewed: {{ a.count }} people</strong>
+                <p>
+                  This message will notify everyone who currently has access. Your own account is
+                  included in the audience count.
+                </p>
+              } @else {
+                <p>Review who will receive this announcement before sending.</p>
+              }
+              <button
+                class="mini"
+                type="button"
+                (click)="reviewAudience()"
+                [disabled]="busy() || !!pending()"
+              >
+                Review audience
+              </button>
+              @if (audience(); as a) {
+                <details>
+                  <summary>View people</summary>
+                  <p>
+                    @for (p of a.people; track p.employeeId) {
+                      <span>{{ p.employeeName }}<br /></span>
+                    }
+                  </p>
+                </details>
+              }
+            </div>
+          }
+          <div class="composer-footer">
+            <small
+              >{{ body.length }} / 4,000 · Up to 3 files, 10 MB each · Enter adds a new line</small
+            ><button
+              class="btn btn-primary"
+              type="submit"
+              [disabled]="
+                busy() ||
+                (!pending() &&
+                  ((!body.trim() && !files().length) || (needsAudience() && !audience())))
+              "
+            >
+              {{
+                busy()
+                  ? 'Working…'
+                  : pending()
+                    ? 'Retry send'
+                    : editing()
+                      ? 'Save edit'
+                      : 'Send message'
+              }}
+            </button>
+          </div>
+        </form>
+      } @else {
+        <div class="read-only">
+          Your role can read this channel.
+          @if (can('reply')) {
+            Select Reply on an existing message to contribute.
+          }
+        </div>
+      }
+    } @else {
+      <div class="chat-empty">
+        <span class="empty-symbol">#</span>
+        <h2>{{ loading() ? 'Opening conversation…' : 'Your workplace, in conversation' }}</h2>
+        <p>Choose a channel to read updates, ask a question or share an image with your team.</p>
+      </div>
+    }
+  </section>
+</div>

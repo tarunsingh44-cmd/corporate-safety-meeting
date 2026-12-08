@@ -1,0 +1,112 @@
+<article class="message" [class.mine]="m.isMine" [attr.id]="'message-' + m.id">
+  <div class="message-meta">
+    <span class="avatar" aria-hidden="true">{{ m.senderName.charAt(0) }}</span
+    ><strong>{{ m.senderName }}{{ m.isMine ? ' (you)' : '' }}</strong
+    ><time>{{ m.createdOn | date: 'MMM d, h:mm a' }}</time>
+    @if (m.editedOn) {
+      <small>edited</small>
+    }
+    @if (m.pinned) {
+      <span class="badge">Pinned</span>
+    }
+  </div>
+  @if (m.parent) {
+    <div class="parent">
+      <strong>Reply to {{ m.parent.senderName }}</strong
+      ><br />{{ m.parent.body }}
+    </div>
+  }
+  <p class="message-body">{{ m.purgedOn ? 'Removed by retention policy' : m.deleted ? 'Message removed' : m.body }}</p>
+  @if (!m.deleted) {
+    @if (m.mentionEveryone || m.mentionIds.length) {
+      <div class="tags">
+        @if (m.mentionEveryone) {
+          <span>&#64;everyone</span>
+        }
+        @for (id of m.mentionIds; track id) {
+          <span>&#64;{{ memberName(id) }}</span>
+        }
+      </div>
+    }
+    @if (m.attachments.length) {
+      <div class="images">
+        @for (file of m.attachments; track file.id) {
+          @if (file.kind === 'Document') {
+            <a class="document-card" [href]="document(file.id)" [attr.download]="file.name">
+              <strong>{{ file.name }}</strong>
+              <span>{{ file.size / 1024 | number: '1.0-0' }} KB · Scan passed</span>
+              <span>Download document</span>
+            </a>
+          } @else {
+            <a [href]="image(file.id)" target="_blank" rel="noopener"
+              ><img [src]="image(file.id)" [alt]="file.name" loading="lazy"
+            /></a>
+          }
+        }
+      </div>
+    }
+    @if (m.requiresAcknowledgement) {
+      <div class="message-actions">
+        @if (m.canAcknowledge) {
+          <button class="mini" (click)="emit('acknowledge')" [disabled]="busy">
+            I acknowledge
+          </button>
+        }
+        @if (m.acknowledged) {
+          <span class="badge">Acknowledged</span>
+        }
+        @if (m.acknowledgementTotal !== null) {
+          <span class="badge"
+            >{{ m.acknowledgementCount }} / {{ m.acknowledgementTotal }} acknowledged</span
+          >
+        }
+      </div>
+    }
+    <div class="message-actions">
+      @for (r of m.reactions; track r.emoji) {
+        <button
+          class="mini"
+          [class.on]="r.mine"
+          (click)="emit('react', r.emoji)"
+          [disabled]="!can('react') || busy"
+          [attr.aria-label]="'Reaction ' + r.emoji + ', ' + r.count"
+        >
+          {{ r.emoji }} {{ r.count }}
+        </button>
+      }
+      @if (can('reply') && !m.replyToId) {
+        <button class="mini" (click)="emit('reply')" [disabled]="busy || pending">Reply</button>
+      }
+      <button class="mini" (click)="emit('thread')">View thread</button>
+      @if (m.canEdit) {
+        <button class="mini" (click)="emit('edit')" [disabled]="busy || pending">Edit</button>
+      }
+      @if (m.canDelete) {
+        <button class="mini" (click)="emit('remove')">Remove</button>
+      }
+      @if (can('pin')) {
+        <button class="mini" (click)="emit('pin')" [disabled]="busy">
+          {{ m.pinned ? 'Unpin' : 'Pin' }}
+        </button>
+      }
+      <button class="mini" (click)="emit('report')">Report</button>
+      @if (can('react')) {
+        <details>
+          <summary class="mini">React</summary>
+          <div class="toolbar">
+            @for (emoji of emojis; track emoji) {
+              <button
+                class="mini"
+                (click)="emit('react', emoji)"
+                [disabled]="busy"
+                [attr.aria-label]="'React ' + emoji"
+              >
+                {{ emoji }}
+              </button>
+            }
+          </div>
+        </details>
+      }
+    </div>
+  }
+</article>

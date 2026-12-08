@@ -1,0 +1,324 @@
+<div class="page-header">
+  <div>
+    <p class="eyebrow">Safety reporting</p>
+    <h1>Incidents</h1>
+    <p>Report what happened, who saw it and who was involved. Safety administrators and the organizers of the site review each report, arrange a meeting and close it with the outcome.</p>
+  </div>
+  <div class="header-actions">
+    <button type="button" class="btn btn-secondary" (click)="load()" [disabled]="busy()">Refresh</button>
+    <button type="button" class="btn btn-primary" (click)="openReport()" [disabled]="busy() || !ready() || reporting()">Report an incident</button>
+  </div>
+</div>
+
+@if (ready()) {
+  <div class="incident-stats">
+    <div><span>Open</span><strong>{{ count('Open') }}</strong></div>
+    <div><span>Under review</span><strong>{{ count('Under review') }}</strong></div>
+    <div><span>Closed</span><strong>{{ count('Closed') }}</strong></div>
+  </div>
+}
+
+@if (error()) { <p class="alert alert-error" role="alert">{{ error() }}</p> }
+@if (success()) { <p class="alert alert-success" role="status">{{ success() }}</p> }
+
+@if (created(); as made) {
+  <section class="panel next-steps" id="incident-meeting-created" tabindex="-1" aria-labelledby="created-title">
+    <h2 id="created-title">Meeting {{ made.meetingCode }} is scheduled</h2>
+    <p>Review who is invited, add agenda topics, then send invitations when you are ready.</p>
+    <div class="header-actions">
+      <a class="btn btn-primary" routerLink="/participants" [queryParams]="{ occurrenceId: made.meetingOccurrenceId }">Manage participants</a>
+      <a class="btn btn-secondary" [routerLink]="['/meeting-agenda', made.meetingOccurrenceId]">Add agenda</a>
+      <a class="btn btn-secondary" [routerLink]="['/meeting-invitations', made.meetingOccurrenceId]">Send invitations</a>
+      <a class="text-link" [routerLink]="['/meeting-details', made.meetingOccurrenceId]">Open meeting details</a>
+    </div>
+  </section>
+}
+
+@if (reporting()) {
+  <section class="panel incident-editor" aria-labelledby="report-title">
+    <div class="section-heading">
+      @if (editing(); as e) { <div><p class="eyebrow">{{ e.incidentNumber }} · {{ e.status }}</p><h2 id="report-title">Correct the report</h2></div> }
+      @else { <div><p class="eyebrow">New report</p><h2 id="report-title">Report an incident</h2></div> }
+      <span class="required-note">* Required</span>
+    </div>
+    <form (ngSubmit)="submitReport()" #reportForm="ngForm">
+      <fieldset [disabled]="busy()">
+        <div class="form-grid">
+          <div class="form-group full-width">
+            <label for="incident-title">What happened? (short title) <span aria-hidden="true">*</span></label>
+            <input id="incident-title" name="title" [(ngModel)]="report.title" required maxlength="200" placeholder="Example: Slip near loading dock 2" />
+          </div>
+          <div class="form-group">
+            <label for="incident-type">Type <span aria-hidden="true">*</span></label>
+            <select id="incident-type" name="incidentType" [(ngModel)]="report.incidentType" required>
+              <option value="" disabled>Choose a type</option>
+              @for (t of options()?.incidentTypes; track t) { <option [value]="t">{{ t }}</option> }
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="incident-severity">Severity <span aria-hidden="true">*</span></label>
+            <select id="incident-severity" name="severity" [(ngModel)]="report.severity" required>
+              <option value="" disabled>Choose severity</option>
+              @for (s of options()?.severities; track s) { <option [value]="s">{{ s }}</option> }
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="incident-when">Date and time <span aria-hidden="true">*</span></label>
+            <input id="incident-when" name="occurredOn" type="datetime-local" [(ngModel)]="report.occurredOn" [max]="maxOccurred" required />
+          </div>
+          <div class="form-group">
+            <label for="incident-location">Location</label>
+            <input id="incident-location" name="location" [(ngModel)]="report.location" maxlength="250" placeholder="Area, building or line" />
+          </div>
+          <div class="form-group">
+            <label for="incident-reporter">Reported by</label>
+            @if (editing(); as e) {
+              <input id="incident-reporter" [value]="e.reportedByName" readonly />
+            } @else if (options()?.canChooseReporter) {
+              <select id="incident-reporter" name="reportedBy" [ngModel]="report.reportedBy" (ngModelChange)="reporterChanged($event)">
+                @for (p of people(); track p.employeeId) { <option [ngValue]="p.employeeId">{{ p.employeeName }} · {{ p.employeeCode }}</option> }
+              </select>
+              <small>You can record a report on someone's behalf.</small>
+            } @else {
+              <input id="incident-reporter" [value]="(person(options()?.currentEmployeeId ?? 0)?.employeeName ?? 'You') + ' (you)'" readonly />
+            }
+          </div>
+          <div class="form-group">
+            <label for="incident-facility">Facility</label>
+            <select id="incident-facility" name="facilityId" [(ngModel)]="report.facilityId">
+              @if (!editing()?.canManage || options()?.managedFacilityIds === null) { <option [ngValue]="null">Not specified</option> }
+              @for (f of facilityChoices(); track f.id) { <option [ngValue]="f.id">{{ f.path }}</option> }
+            </select>
+            <small>Safety administrators and this site's organizers review the report.</small>
+          </div>
+          <div class="form-group full-width">
+            <label for="incident-description">Description <span aria-hidden="true">*</span></label>
+            <textarea id="incident-description" name="description" [(ngModel)]="report.description" required maxlength="4000" rows="4" placeholder="What happened, in order. Include equipment, conditions and any injuries."></textarea>
+          </div>
+          <div class="form-group full-width">
+            <label for="incident-action">Immediate action taken</label>
+            <textarea id="incident-action" name="immediateAction" [(ngModel)]="report.immediateAction" maxlength="2000" rows="2" placeholder="Example: Area barricaded, first aid given"></textarea>
+          </div>
+
+          <div class="form-group">
+            <label for="witness-pick">Witnesses</label>
+            <select id="witness-pick" name="witnessPick" [(ngModel)]="witnessPick" (ngModelChange)="addTo('witnessIds', $event)">
+              <option [ngValue]="null">Add a witness…</option>
+              @for (p of available(); track p.employeeId) { <option [ngValue]="p.employeeId">{{ p.employeeName }} · {{ p.employeeCode }}</option> }
+            </select>
+            <ul class="chips" aria-label="Selected witnesses">
+              @for (id of report.witnessIds; track id) {
+                <li class="chip chip-witness">{{ personName(id) }}<button type="button" (click)="removeFrom('witnessIds', id)" [attr.aria-label]="'Remove witness ' + personName(id)">&times;</button></li>
+              } @empty { <li class="chip-empty">No witnesses added</li> }
+            </ul>
+          </div>
+          <div class="form-group">
+            <label for="involved-pick">People involved</label>
+            <select id="involved-pick" name="involvedPick" [(ngModel)]="involvedPick" (ngModelChange)="addTo('involvedIds', $event)">
+              <option [ngValue]="null">Add a person involved…</option>
+              @for (p of available(); track p.employeeId) { <option [ngValue]="p.employeeId">{{ p.employeeName }} · {{ p.employeeCode }}</option> }
+            </select>
+            <ul class="chips" aria-label="Selected people involved">
+              @for (id of report.involvedIds; track id) {
+                <li class="chip chip-involved">{{ personName(id) }}<button type="button" (click)="removeFrom('involvedIds', id)" [attr.aria-label]="'Remove ' + personName(id)">&times;</button></li>
+              } @empty { <li class="chip-empty">No one added</li> }
+            </ul>
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="button" class="btn btn-secondary" (click)="cancelReport()">Cancel</button>
+          <button type="submit" class="btn btn-primary" [disabled]="busy() || reportForm.invalid">{{ busy() ? 'Saving…' : editing() ? 'Save changes' : 'Submit incident' }}</button>
+        </div>
+      </fieldset>
+    </form>
+  </section>
+}
+
+@if (statusDraft(); as draft) {
+  <section class="panel" aria-labelledby="status-title">
+    <div class="section-heading">
+      <div><p class="eyebrow">{{ draft.incident.incidentNumber }} · {{ draft.incident.title }}</p>
+        <h2 id="status-title">{{ draft.target === 'Closed' ? 'Close the incident' : draft.incident.status === 'Closed' ? 'Reopen the incident' : draft.target === 'Under review' ? 'Start the review' : 'Move back to Open' }}</h2></div>
+    </div>
+    @if (statusError()) { <p class="alert alert-error" role="alert">{{ statusError() }}</p> }
+    <form (ngSubmit)="submitStatus()">
+      <fieldset [disabled]="busy()">
+        <div class="form-group">
+          <label for="status-note">{{ draft.target === 'Closed' ? 'Outcome: what was found and what was done' : draft.incident.status === 'Closed' ? 'Reason for reopening' : 'Note (optional)' }}@if (noteRequired(draft)) { <span aria-hidden="true"> *</span> }</label>
+          <textarea id="status-note" name="note" rows="3" maxlength="2000" [(ngModel)]="statusNote" [required]="noteRequired(draft)"></textarea>
+          <small>Saved in the incident's history{{ draft.target === 'Closed' ? ' and shown with the report' : '' }}.</small>
+        </div>
+        <div class="form-actions">
+          <button type="button" class="btn btn-secondary" (click)="cancelStatus()">Cancel</button>
+          <button type="submit" class="btn btn-primary">{{ busy() ? 'Saving…' : draft.target === 'Closed' ? 'Close incident' : draft.incident.status === 'Closed' ? 'Reopen' : 'Save' }}</button>
+        </div>
+      </fieldset>
+    </form>
+  </section>
+}
+
+@if (planning(); as incident) {
+  <section class="panel meeting-editor" aria-labelledby="meeting-title">
+    <div class="section-heading">
+      <div><p class="eyebrow">{{ incident.incidentNumber }} · Incident Review Meeting</p><h2 id="meeting-title">Create a review meeting</h2></div>
+    </div>
+    @if (!options()?.reviewMeetingTypeAvailable) {
+      <p class="alert alert-error" role="alert">The "Incident Review Meeting" meeting type is missing or inactive. Restore it before creating incident meetings.</p>
+    }
+    @if (meetingError()) { <p class="alert alert-error" role="alert">{{ meetingError() }}</p> }
+    <form (ngSubmit)="submitMeeting()" #meetingForm="ngForm">
+      <fieldset [disabled]="busy()">
+        <div class="form-grid">
+          <div class="form-group full-width">
+            <label for="incident-meeting-title">Meeting title <span aria-hidden="true">*</span></label>
+            <input id="incident-meeting-title" name="title" [(ngModel)]="meeting.title" required maxlength="300" />
+          </div>
+          <div class="form-group">
+            <label for="meeting-mode">Mode <span aria-hidden="true">*</span></label>
+            <select id="meeting-mode" name="mode" [(ngModel)]="meeting.meetingModeId" required>
+              @for (m of options()?.meetingModes; track m.id) { <option [ngValue]="m.id">{{ m.name }}</option> }
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="meeting-location">Location @if (modeName() !== 'online') { <span aria-hidden="true">*</span> }</label>
+            <input id="meeting-location" name="location" [(ngModel)]="meeting.physicalLocation" maxlength="250" [required]="modeName() !== 'online'" placeholder="Room or site" />
+            @if (modeName() === 'online') { <small>Online meetings use the built-in meeting room.</small> }
+          </div>
+          <div class="form-group">
+            <label for="meeting-date">Date <span aria-hidden="true">*</span></label>
+            <input id="meeting-date" name="date" type="date" [(ngModel)]="meeting.date" required />
+          </div>
+          <div class="form-group time-pair">
+            <div><label for="meeting-start">Start <span aria-hidden="true">*</span></label><input id="meeting-start" name="start" type="time" [(ngModel)]="meeting.startTime" required /></div>
+            <div><label for="meeting-end">End <span aria-hidden="true">*</span></label><input id="meeting-end" name="end" type="time" [(ngModel)]="meeting.endTime" required /></div>
+          </div>
+          <div class="form-group">
+            <label for="meeting-zone">Time zone</label>
+            <input id="meeting-zone" name="zone" [(ngModel)]="meeting.timeZone" maxlength="100" />
+            <small>IANA name, for example Asia/Kolkata.</small>
+          </div>
+          <div class="form-group">
+            <label for="meeting-host">Host <span aria-hidden="true">*</span></label>
+            <select id="meeting-host" name="host" [(ngModel)]="meeting.hostEmployeeId" required>
+              @for (p of people(); track p.employeeId) { <option [ngValue]="p.employeeId">{{ p.employeeName }} · {{ p.employeeCode }}</option> }
+            </select>
+            <small>The host can start and end the meeting and is always invited.</small>
+          </div>
+        </div>
+
+        <fieldset class="participant-picker">
+          <legend>Participants <span class="count">{{ selectedCount() }} will be invited</span></legend>
+          <p class="picker-help">Everyone named in the report is selected. Untick anyone who should not attend, or add others below.</p>
+          <div class="picker-tools">
+            <button type="button" class="btn btn-secondary btn-sm" (click)="setAll(true)">Select all</button>
+            <button type="button" class="btn btn-secondary btn-sm" (click)="setAll(false)">Clear all</button>
+          </div>
+          <ul class="candidate-list">
+            @for (c of candidates(); track c.employeeId) {
+              <li [class.unavailable]="!isActive(c.employeeId)">
+                <label>
+                  <input type="checkbox" [name]="'p' + c.employeeId" [ngModel]="c.selected" (ngModelChange)="toggle(c, $event)" [disabled]="!isActive(c.employeeId)" />
+                  <span class="who"><strong>{{ c.employeeName }}</strong><small>{{ c.employeeCode }}{{ isActive(c.employeeId) ? '' : ' · archived, cannot be invited' }}</small></span>
+                  <span class="tag" [class.tag-reporter]="c.tag === 'Reporter'" [class.tag-witness]="c.tag === 'Witness'" [class.tag-involved]="c.tag === 'Involved'">{{ c.tag }}</span>
+                  @if (c.employeeId === meeting.hostEmployeeId) { <span class="tag tag-host">Host</span> }
+                </label>
+                @if (c.tag === 'Added') { <button type="button" class="remove" (click)="removeAdded(c.employeeId)" [attr.aria-label]="'Remove ' + c.employeeName">&times;</button> }
+              </li>
+            }
+          </ul>
+          <div class="form-group add-other">
+            <label for="add-participant">Add another participant</label>
+            <select id="add-participant" name="addPerson" [(ngModel)]="addPerson" (ngModelChange)="addParticipant($event)">
+              <option [ngValue]="null">Choose an employee…</option>
+              @for (p of addable(); track p.employeeId) { <option [ngValue]="p.employeeId">{{ p.employeeName }} · {{ p.employeeCode }}{{ p.department ? ' · ' + p.department : '' }}</option> }
+            </select>
+          </div>
+        </fieldset>
+
+        <p class="access-note">This creates a one-off meeting with status Scheduled. Invitations are not sent until you send them from the meeting. You can still change participants and add agenda topics afterwards.</p>
+        <div class="form-actions">
+          <button type="button" class="btn btn-secondary" (click)="cancelMeeting()">Cancel</button>
+          <button type="submit" class="btn btn-primary" [disabled]="busy() || meetingForm.invalid || !options()?.reviewMeetingTypeAvailable">{{ busy() ? 'Creating…' : 'Create meeting' }}</button>
+        </div>
+      </fieldset>
+    </form>
+  </section>
+}
+
+<section class="panel">
+  <div class="list-toolbar">
+    <h2>Reported incidents</h2>
+    <div class="list-filters">
+      <input class="search-field" aria-label="Search incidents" placeholder="Search number, title, person…" [ngModel]="search()" (ngModelChange)="search.set($event)" />
+      <div class="segmented-control" role="group" aria-label="Filter incidents">
+        <button type="button" [class.selected]="filter() === 'all'" [attr.aria-pressed]="filter() === 'all'" (click)="filter.set('all')">All</button>
+        @for (s of options()?.statuses ?? []; track s) {
+          <button type="button" [class.selected]="filter() === s" [attr.aria-pressed]="filter() === s" (click)="filter.set(s)">{{ s }}<span>{{ count(s) }}</span></button>
+        }
+      </div>
+    </div>
+  </div>
+  @if (!ready() && busy()) { <p class="state-message" role="status">Loading incidents…</p> }
+  @if (ready()) {
+    <div class="table-scroll" role="region" aria-label="Incident list" tabindex="0">
+      <table>
+        <thead><tr><th scope="col">Incident</th><th scope="col">Severity</th><th scope="col">When &amp; where</th><th scope="col">People</th><th scope="col">Review meeting</th></tr></thead>
+        <tbody>
+          @for (i of visible(); track i.incidentId) {
+            <tr [class.planning]="planning()?.incidentId === i.incidentId">
+              <td>
+                <small class="number">{{ i.incidentNumber }} · {{ i.incidentType }}</small>
+                <strong>{{ i.title }}</strong>
+                <span class="badge" [class.status-scheduled]="i.status === 'Under review'" [class.status-completed]="i.status === 'Closed'">{{ i.status }}</span>
+                @if (i.facilityPath) { <small>{{ i.facilityPath }}</small> }
+                <details class="incident-more" (toggle)="loadHistory(i)"><summary>Details</summary>
+                  <p>{{ i.description }}</p>
+                  @if (i.immediateAction) { <p><b>Immediate action:</b> {{ i.immediateAction }}</p> }
+                  @if (i.outcome) { <p><b>Outcome:</b> {{ i.outcome }} <small>Closed by {{ i.closedByName }}, {{ i.closedOn | date: 'd MMM y' }}</small></p> }
+                  @if (history()[i.incidentId]; as entries) {
+                    <ol class="incident-history" aria-label="History">
+                      @for (h of entries; track h.id) {
+                        <li><b>{{ h.action }}</b> · {{ h.changedByName }} · {{ h.changedOn | date: 'd MMM y, h:mm a' }}@if (h.changes.length) { · {{ h.changes.join(', ') }} }@if (h.note) { <br><span>{{ h.note }}</span> }</li>
+                      }
+                    </ol>
+                  }
+                </details>
+                @if (i.canEdit || i.canManage) {
+                  <div class="row-actions">
+                    @if (i.canEdit) { <button type="button" class="btn btn-secondary btn-sm" (click)="openEdit(i)" [disabled]="busy()">Correct report</button> }
+                    @if (i.canManage && i.status === 'Open') { <button type="button" class="btn btn-secondary btn-sm" (click)="openStatus(i, 'Under review')" [disabled]="busy()">Start review</button> }
+                    @if (i.canManage && i.status !== 'Closed') { <button type="button" class="btn btn-secondary btn-sm" (click)="openStatus(i, 'Closed')" [disabled]="busy()">Close…</button> }
+                    @if (i.canManage && i.status === 'Closed') { <button type="button" class="btn btn-secondary btn-sm" (click)="openStatus(i, 'Under review')" [disabled]="busy()">Reopen…</button> }
+                  </div>
+                }
+              </td>
+              <td><span class="badge" [class.sev-medium]="i.severity === 'Medium'" [class.sev-high]="i.severity === 'High'" [class.sev-critical]="i.severity === 'Critical'">{{ i.severity }}</span></td>
+              <td>{{ i.occurredOn | date: 'd MMM y, h:mm a' }}<small>{{ i.location || 'Location not given' }}</small></td>
+              <td class="people-cell">
+                <small><b>Reported by</b> {{ i.reportedByName }}</small>
+                @if (witnesses(i).length) { <small><b>Witnesses</b> @for (p of witnesses(i); track p.employeeId) { {{ p.employeeName }}{{ $last ? '' : ', ' }} }</small> }
+                @if (involved(i).length) { <small><b>Involved</b> @for (p of involved(i); track p.employeeId) { {{ p.employeeName }}{{ $last ? '' : ', ' }} }</small> }
+              </td>
+              <td>
+                @if (hasMeeting(i)) {
+                  <span class="badge" [class.status-scheduled]="i.meetingStatus === 'Scheduled'" [class.status-active]="i.meetingStatus === 'Active'" [class.status-completed]="i.meetingStatus === 'Completed' || i.meetingStatus === 'Closed'">{{ i.meetingStatus }}</span>
+                  <small>{{ i.meetingCode }}@if (i.meetingStart) { · {{ i.meetingStart | date: 'd MMM, h:mm a' }} }</small>
+                  @if (i.canManage) { <a class="text-link" [routerLink]="['/meeting-details', i.meetingOccurrenceId]">Open meeting</a> }
+                } @else {
+                  @if (i.meetingStatus === 'Cancelled') { <small>Previous meeting {{ i.meetingCode }} was cancelled.</small> }
+                  @if (canPlan(i)) {
+                    <button type="button" class="btn btn-primary btn-sm" (click)="openMeeting(i)" [disabled]="busy() || planning()?.incidentId === i.incidentId">Create meeting</button>
+                  } @else if (i.status !== 'Closed') { <span class="badge">Awaiting review</span> }
+                }
+              </td>
+            </tr>
+          } @empty {
+            <tr><td colspan="5" class="empty-row">
+              {{ incidents().length ? 'No incidents match your search or filter.' : 'No incidents reported yet. Use "Report an incident" to add the first one.' }}
+            </td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>

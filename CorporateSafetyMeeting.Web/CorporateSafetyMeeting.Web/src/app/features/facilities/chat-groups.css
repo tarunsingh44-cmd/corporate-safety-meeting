@@ -1,0 +1,125 @@
+:host {
+  display: block;
+  margin-bottom: 24px;
+}
+.group-panel {
+  padding: 24px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+}
+header,
+.group-actions,
+.person,
+.member-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+h2 {
+  margin: 6px 0;
+}
+h3 {
+  margin-top: 24px;
+}
+.group-picker,
+.rename {
+  display: flex;
+  align-items: end;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 18px 0;
+}
+.group-picker label,
+.rename label {
+  flex-basis: 100%;
+}
+select,
+input:not([type='checkbox']) {
+  max-width: 100%;
+  min-width: 0;
+}
+.group-picker select {
+  flex: 1;
+  min-width: 180px;
+}
+fieldset {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+fieldset > label:not(.choice) {
+  display: block;
+  margin: 14px 0 6px;
+}
+.choice {
+  display: flex;
+  gap: 10px;
+  align-items: start;
+  margin: 14px 0;
+  cursor: pointer;
+}
+.choice input {
+  flex: 0 0 auto;
+  margin-top: 4px;
+}
+.candidate-list {
+  max-height: 240px;
+  overflow: auto;
+  background: var(--surface);
+  padding: 4px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  margin: 10px 0;
+}
+.person {
+  padding: 8px 0;
+}
+.member-list {
+  list-style: none;
+  padding: 0;
+}
+.member-list li {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+small {
+  display: block;
+  color: var(--muted);
+}
+.confirmation {
+  padding: 16px;
+  background: var(--accent-soft);
+  border-radius: 10px;
+  margin: 18px 0;
+}
+.group-actions {
+  justify-content: flex-start;
+}
+.rename input {
+  flex: 1;
+}
+.muted {
+  color: var(--muted);
+}
+@media (max-width: 650px) {
+  .group-panel {
+    padding: 16px;
+  }
+  .group-picker select {
+    width: 100%;
+    flex-basis: 100%;
+  }
+  .member-list li {
+    align-items: flex-start;
+  }
+  .group-actions .btn {
+    font-size: 0.8rem;
+  }
+  .rename input {
+    flex-basis: 100%;
+  }
+}

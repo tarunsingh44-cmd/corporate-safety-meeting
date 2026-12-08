@@ -1,0 +1,8 @@
+namespace CorporateSafetyMeeting.API.Models;
+public class FacilityType { public long Id {get;set;} public string Code {get;set;}=""; public string Name {get;set;}=""; public bool Active {get;set;}=true; public int Version {get;set;}=1; }
+public class Facility { public long Id {get;set;} public long TypeId {get;set;} public long? ParentId {get;set;} public string Code {get;set;}=""; public string Name {get;set;}=""; public bool Active {get;set;}=true; public int Version {get;set;}=1; }
+public class FacilityState { public int Id {get;set;}=1; public long Version {get;set;}=1; }
+public class EmployeeFacilityAssignment { public long Id {get;set;} public int EmployeeId {get;set;} public long FacilityId {get;set;} public bool IsPrimary {get;set;} public bool Active {get;set;}=true; public DateTime StartedOn {get;set;} public DateTime? EndedOn {get;set;} public int Version {get;set;}=1; }
+public class FacilityChatRole { public long Id {get;set;} public string Name {get;set;}=""; public string[] Permissions {get;set;}=[]; public int Rank {get;set;} public bool Active {get;set;}=true; public int Version {get;set;}=1; }
+public class FacilityChatGrant { public long Id {get;set;} public int EmployeeId {get;set;} public long FacilityId {get;set;} public long RoleId {get;set;} public bool IncludeDescendants {get;set;} public bool Active {get;set;}=true; public DateTime? ExpiresAt {get;set;} public int Version {get;set;}=1; }
+public class FacilityAudit { public long Id {get;set;} public int ActorId {get;set;} public string Action {get;set;}=""; public string Entity {get;set;}=""; public long EntityId {get;set;} public string Details {get;set;}="{}"; public DateTime CreatedOn {get;set;} }

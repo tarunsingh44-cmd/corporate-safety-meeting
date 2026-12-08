@@ -1,0 +1,287 @@
+<section class="retention-panel" aria-labelledby="retention-heading">
+  <header>
+    <div>
+      <span class="eyebrow">Keep what matters</span>
+      <h2 id="retention-heading">Chat retention</h2>
+      <p>Review older chat content before removing it.</p>
+    </div>
+    <button class="btn btn-secondary" (click)="refresh()" [disabled]="busy() || loading()">
+      Refresh status
+    </button>
+  </header>
+  <p class="explanation">
+    Cleanup is off by default. Saving a policy never deletes messages. Each batch needs a preview
+    and your confirmation; no scheduled message cleanup runs in the background.
+  </p>
+  @if (error()) {
+    <p class="alert alert-error" role="alert">{{ error() }}</p>
+  }
+  @if (notice()) {
+    <p class="alert alert-info" role="status">{{ notice() }}</p>
+  }
+  @if (loading()) {
+    <p role="status">Loading retention settings…</p>
+  }
+  @if (overview(); as data) {
+    <label for="retention-channel">Facility conversation</label
+    ><select
+      id="retention-channel"
+      [ngModel]="selected()"
+      (ngModelChange)="select($event)"
+      [disabled]="busy()"
+    >
+      <option [ngValue]="null">Choose conversation</option>
+      @for (c of data.channels; track c.id) {
+        <option [ngValue]="c.id">
+          {{ c.name }} · {{ c.facilityPath }}{{ c.active ? '' : ' · Archived' }}
+        </option>
+      }
+    </select>
+    @if (channel(); as c) {
+      <form (ngSubmit)="save()">
+        <fieldset [disabled]="busy()">
+          <h3>1. Set the policy</h3>
+          <label class="choice"
+            ><input
+              id="retention-enabled"
+              name="enabled"
+              type="checkbox"
+              [(ngModel)]="enabled"
+              (ngModelChange)="invalidate()"
+            />Allow reviewed cleanup for this conversation</label
+          >
+          <label for="retention-days">Keep messages for at least this many days</label
+          ><input
+            id="retention-days"
+            name="days"
+            type="number"
+            min="1"
+            max="3650"
+            required
+            [(ngModel)]="days"
+            (ngModelChange)="invalidate()"
+          />
+          <label class="choice"
+            ><input
+              id="retention-private"
+              name="private"
+              type="checkbox"
+              [(ngModel)]="includePrivate"
+              (ngModelChange)="invalidate()"
+            />Also include private chats and groups created from this conversation</label
+          >
+          <p class="muted">
+            Archived conversations are included. Private message text, people and filenames are
+            never displayed in this preview.
+          </p>
+          <label for="retention-policy-reason">Reason for this policy change</label
+          ><input
+            id="retention-policy-reason"
+            name="policyReason"
+            maxlength="500"
+            minlength="3"
+            required
+            [(ngModel)]="policyReason"
+          />
+          <div class="actions">
+            <button
+              class="btn btn-primary"
+              type="submit"
+              [disabled]="!dirty() || policyReason.trim().length < 3 || days < 1 || days > 3650"
+            >
+              Save policy</button
+            ><span>{{ c.policy.enabled ? 'Reviewed cleanup allowed' : 'Keep indefinitely' }}</span>
+          </div>
+        </fieldset>
+      </form>
+      <section class="preview-section">
+        <h3>2. Review a dated preview</h3>
+        <p>
+          Pinned messages, all reported messages and acknowledgement-required announcements are
+          protected. Recent messages and meeting records are kept.
+        </p>
+        <button
+          class="btn btn-secondary"
+          (click)="buildPreview()"
+          [disabled]="busy() || loading() || dirty() || !c.policy.enabled"
+        >
+          Preview cleanup
+        </button>
+        @if (dirty()) {
+          <p class="muted">Save your policy changes before previewing.</p>
+        }
+        @if (preview(); as p) {
+          <div class="retention-preview">
+            <p>
+              <strong>{{ p.sourceName }}</strong> · Content created before
+              <strong>{{ p.cutoff | date: 'medium' }}</strong>
+            </p>
+            <p>
+              Preview valid until {{ p.expiresAt | date: 'medium' }}.
+              {{
+                p.includePrivate
+                  ? 'Private chats and groups are included.'
+                  : 'Private chats and groups are excluded.'
+              }}
+            </p>
+            <dl class="counts">
+              <div>
+                <dt>Messages in this batch</dt>
+                <dd>{{ p.batch.messages }}</dd>
+              </div>
+              <div>
+                <dt>Older messages protected</dt>
+                <dd>{{ p.protected }}</dd>
+              </div>
+              <div>
+                <dt>Images / documents</dt>
+                <dd>{{ p.batch.images }} / {{ p.batch.documents }}</dd>
+              </div>
+              <div>
+                <dt>File size</dt>
+                <dd>{{ p.batch.bytes / 1024 / 1024 | number: '1.2-2' }} MB</dd>
+              </div>
+              <div>
+                <dt>Stored revisions</dt>
+                <dd>{{ p.batch.revisions }}</dd>
+              </div>
+              <div>
+                <dt>Reactions / notices</dt>
+                <dd>{{ p.batch.reactions }} / {{ p.batch.notices }}</dd>
+              </div>
+            </dl>
+            <p>
+              {{ p.batch.privateMessages }} private messages in this batch. Protected categories:
+              {{ p.pinned }} pinned, {{ p.reported }} reported,
+              {{ p.acknowledgements }} acknowledgement-required; categories may overlap.
+            </p>
+            @if (p.hasMore) {
+              <p class="alert alert-info">
+                {{ p.eligible }} messages are eligible. This preview contains the oldest 500; review
+                another batch afterward.
+              </p>
+            }
+            @if (!p.batch.messages) {
+              <p class="alert alert-success">Nothing to remove in this scope.</p>
+            }
+            @if (expired()) {
+              <p class="alert alert-error">This preview expired. Generate a new preview.</p>
+            }
+            @if (p.token) {
+              <form (ngSubmit)="apply()">
+                <fieldset [disabled]="busy() || expired()">
+                  <h3>3. Confirm this batch</h3>
+                  <p>
+                    Message text, revisions, reactions, notices and attachment links will be
+                    removed. Message dates and identities remain as placeholders so replies still
+                    make sense. Audit history, protected content, backups and copies already saved
+                    elsewhere are retained.
+                  </p>
+                  <label class="choice"
+                    ><input
+                      id="retention-confirmed"
+                      type="checkbox"
+                      name="confirmed"
+                      [(ngModel)]="confirmed"
+                    />I reviewed the scope and counts. I understand the application cannot undo this
+                    cleanup.</label
+                  >
+                  <label for="retention-confirmation">Type REMOVE CONTENT</label
+                  ><input
+                    id="retention-confirmation"
+                    name="confirmation"
+                    autocomplete="off"
+                    [(ngModel)]="confirmation"
+                  />
+                  <label for="retention-cleanup-reason">Reason for this cleanup</label
+                  ><input
+                    id="retention-cleanup-reason"
+                    name="cleanupReason"
+                    maxlength="500"
+                    minlength="3"
+                    required
+                    [(ngModel)]="cleanupReason"
+                  />
+                  <div class="actions">
+                    <button
+                      class="btn btn-primary"
+                      type="submit"
+                      [disabled]="
+                        !confirmed ||
+                        confirmation !== 'REMOVE CONTENT' ||
+                        cleanupReason.trim().length < 3
+                      "
+                    >
+                      {{ busy() ? 'Applying cleanup…' : 'Remove reviewed content' }}
+                    </button>
+                  </div>
+                </fieldset>
+              </form>
+            }
+          </div>
+        }
+      </section>
+      @if (receipt(); as r) {
+        <p class="alert alert-success" role="status">
+          Removed content from {{ r.messages }} messages. {{ r.attachments }} attachments were
+          queued for file removal. Cleanup recorded at {{ r.createdOn | date: 'medium' }}.
+        </p>
+      }
+      <h3>Recent cleanup runs</h3>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>When / who</th>
+              <th>Scope</th>
+              <th>Removed content</th>
+              <th>File removal</th>
+              <th>Reason</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (r of history(); track r.id) {
+              <tr>
+                <td>
+                  {{ r.createdOn | date: 'medium' }}<small>{{ r.actorName }}</small>
+                </td>
+                <td>
+                  {{ r.days }} days<small>{{
+                    r.includePrivate ? 'Includes private chats' : 'Facility conversation only'
+                  }}</small>
+                </td>
+                <td>
+                  {{ r.messages }} messages<small>{{ r.attachments }} attachments</small>
+                </td>
+                <td>{{ r.pendingFiles ? r.pendingFiles + ' pending' : 'Complete' }}</td>
+                <td>{{ r.reason }}</td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="5">No cleanup has been applied to this conversation.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+    <section class="file-status">
+      <h3>Attachment removal status</h3>
+      <p>
+        {{ data.pendingFiles }} files pending across the workspace; {{ data.failedFiles }} need
+        another attempt. File access ends when cleanup commits. Storage failures are retried
+        automatically; an administrator can also retry now.
+      </p>
+      <button
+        class="btn btn-secondary"
+        (click)="retryFiles()"
+        [disabled]="busy() || !data.pendingFiles"
+      >
+        Retry pending files
+      </button>
+      <p class="muted">
+        This also includes expired, unsent uploads. File removal does not erase backup copies.
+      </p>
+    </section>
+  }
+</section>

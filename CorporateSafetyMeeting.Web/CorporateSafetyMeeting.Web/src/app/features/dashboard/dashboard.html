@@ -1,0 +1,97 @@
+<div class="dashboard">
+  <div class="page-header">
+    <div><span class="eyebrow">{{ auth.canPlan() ? 'Plan · Meet · Follow up' : 'Your meetings and tasks' }}</span><h1>Hello, {{ firstName() }}.</h1>
+      <p>{{ auth.canPlan() ? 'Here is what is coming up. Plan a new meeting or open one to continue.' : 'Here is what is coming up for you. Open a meeting to see its agenda or join it.' }}</p></div>
+    <div class="header-actions">
+      @if (!showGuide()) {<button class="btn btn-secondary" type="button" (click)="openGuide()">How it works</button>}
+      <button class="btn btn-secondary" type="button" (click)="loadMeetings()" [disabled]="loading()">Refresh</button>
+      @if (auth.canPlan()) {<a class="btn btn-primary" routerLink="/plan-meeting">Plan a meeting</a>}
+    </div>
+  </div>
+  @if (loading() && !data()) { <p class="state-message" role="status">Loading your meetings...</p> }
+  @if (errorMessage()) { <p class="alert alert-error" role="alert">{{ errorMessage() }}</p> }
+  @if (data() && !errorMessage()) {
+    <div class="overview-top" [class.single]="!showGuide()">
+      @if (featuredMeeting(); as featured) {
+        <section class="focus-meeting" aria-labelledby="focus-title">
+          <div class="focus-label">@if (featured.statusName === 'Active') {<span class="live-dot" aria-hidden="true"></span>}{{ featured.statusName === 'Active' ? 'Happening now' : 'Your next meeting' }}</div>
+          <h2 id="focus-title">{{ featured.meetingTitle || 'Safety meeting' }}</h2>
+          <p>{{ featured.occurrenceDate | date:'EEE, d MMM' }} <span aria-hidden="true">&middot;</span> {{ featured.scheduledStartDateTime | date:'shortTime' }} &ndash; {{ featured.scheduledEndDateTime | date:'shortTime' }}@if (featured.physicalLocation) {<span aria-hidden="true"> &middot; </span>{{ featured.physicalLocation }}}</p>
+          <div class="header-actions"><a class="btn btn-primary" [routerLink]="[featured.statusName === 'Active' ? '/meeting-room' : '/meeting-details', featured.meetingOccurrenceId]">{{ featured.statusName === 'Active' ? 'Open meeting room' : 'View meeting' }}</a>@if (featured.statusName === 'Active') {<a class="text-link" [routerLink]="['/meeting-details', featured.meetingOccurrenceId]">Meeting details</a>}</div>
+        </section>
+      } @else {
+        <section class="focus-meeting"><span class="focus-label">You're up to date</span><h2>No meetings coming up.</h2><p>{{ auth.canPlan() ? 'Plan a meeting, or follow up on a past one below.' : 'Meetings you are invited to will appear here. Invitations arrive in your inbox.' }}</p><a class="btn btn-primary" [routerLink]="auth.canPlan() ? '/plan-meeting' : '/inbox'">{{ auth.canPlan() ? 'Plan a meeting' : 'Open inbox' }}</a></section>
+      }
+      @if (showGuide()) {
+        <aside class="guide" aria-labelledby="guide-title">
+          <div class="guide-head"><h2 id="guide-title">How SafetyMeet works</h2><button type="button" class="guide-close" (click)="hideGuide()" aria-label="Hide this guide">&times;</button></div>
+          @if (auth.canPlan()) {
+            <ol class="steps">
+              <li [class.done]="hasMeetings()"><span><strong>Plan</strong><p>Title, time and people on one page.</p><a routerLink="/plan-meeting">Plan a meeting</a></span></li>
+              <li><span><strong>Invite</strong><p>Open the meeting, add an agenda and send invitations.</p></span></li>
+              <li><span><strong>Meet</strong><p>Start and join from the meeting page when it is time.</p></span></li>
+              <li><span><strong>Follow up</strong><p>Attendance, minutes and action items are on the same page.</p></span></li>
+            </ol>
+          } @else {
+            <ol class="steps">
+              <li><span><strong>Get invited</strong><p>Invitations arrive in your inbox. Reply so the organizer knows.</p><a routerLink="/inbox">Open inbox</a></span></li>
+              <li><span><strong>Join</strong><p>Open the meeting and join when the host starts it.</p></span></li>
+              <li><span><strong>Follow up</strong><p>Finish the tasks assigned to you.</p><a routerLink="/my-actions">My action items</a></span></li>
+              <li><span><strong>Stay safe</strong><p>Report anything unsafe, even if no one was hurt.</p><a routerLink="/incidents">Report an incident</a></span></li>
+            </ol>
+          }
+        </aside>
+      }
+    </div>
+    <div class="view-tabs" role="group" aria-label="Show meetings">
+      @for (v of views(); track v.key) {
+        <button type="button" class="view-tab" [class.warn]="v.key === 'overdue'" [class.selected]="view() === v.key" [attr.aria-pressed]="view() === v.key" (click)="setView(v.key)">{{ v.label }} <b>{{ count(v.key) }}</b></button>
+      }
+    </div>
+    <section class="meeting-list-panel" aria-labelledby="meetings-heading" [attr.aria-busy]="loading()">
+      <div class="list-heading"><div><h2 id="meetings-heading">Your meetings <span class="count">{{ data()!.total }}</span></h2><p>{{ hint() }}</p></div>
+        <div class="meeting-filters">
+          <div><label for="meeting-search">Search</label><input id="meeting-search" type="search" placeholder="Title, code or location" maxlength="100" [ngModel]="search()" (ngModelChange)="onSearch($event)"></div>
+          <div><label for="meeting-status">Status</label><select id="meeting-status" [ngModel]="status()" (ngModelChange)="setStatus($event)"><option value="">All statuses</option><option>Draft</option><option>Scheduled</option><option>Active</option><option>Completed</option><option>Cancelled</option><option>Closed</option></select></div>
+          @if (showDates()) {
+            <div><label for="meeting-from">From</label><input id="meeting-from" type="date" [max]="to() || null" [ngModel]="from()" (ngModelChange)="setFrom($event)"></div>
+            <div><label for="meeting-to">To</label><input id="meeting-to" type="date" [min]="from() || null" [ngModel]="to()" (ngModelChange)="setTo($event)"></div>
+          }
+          <button type="button" class="btn btn-secondary dates-toggle" (click)="toggleDates()" [attr.aria-expanded]="showDates()">{{ showDates() ? 'Clear dates' : 'Dates' }}</button>
+        </div>
+      </div>
+      @if (!items().length) {
+        <div class="empty-state">
+          @if (!hasMeetings()) {
+            <h3>No meetings yet</h3><p>{{ auth.canPlan() ? 'Plan a meeting on one page: when it is, how often it repeats and who attends.' : 'Your organizer will add you to a meeting. Invitations will appear in your inbox.' }}</p>
+            @if (auth.canPlan()) {<a class="btn btn-primary" routerLink="/plan-meeting">Plan a meeting</a>}
+          } @else if (filtered()) {
+            <h3>No matching meetings</h3><p>Try another title, location, status or date range.</p><button class="btn btn-secondary" type="button" (click)="clearFilters()">Clear filters</button>
+          } @else {
+            <h3>Nothing here</h3><p>There are no meetings in this view.</p><button class="btn btn-secondary" type="button" (click)="setView('all')">Show all meetings</button>
+          }
+        </div>
+      }
+      <div class="meeting-list">
+        @for (group of groups(); track group.label + $index) {
+          <h3 class="list-group-heading">{{ group.label }}</h3>
+          @for (meeting of group.items; track meeting.meetingOccurrenceId) {
+            <article class="meeting-card" [class.is-live]="meeting.statusName === 'Active'">
+              <div class="date-tile" aria-hidden="true"><span>{{ meeting.occurrenceDate | date:'MMM' }}</span><strong>{{ meeting.occurrenceDate | date:'dd' }}</strong></div>
+              <div class="meeting-summary"><h3><a [routerLink]="['/meeting-details', meeting.meetingOccurrenceId]">{{ meeting.meetingTitle || 'Safety meeting' }}</a></h3><p><span>{{ meeting.occurrenceDate | date:'EEE, d MMM yyyy' }}</span><span>{{ meeting.scheduledStartDateTime | date:'shortTime' }} &ndash; {{ meeting.scheduledEndDateTime | date:'shortTime' }}</span>@if (meeting.physicalLocation) {<span>{{ meeting.physicalLocation }}</span>}<span class="meeting-code">{{ meeting.meetingCode }}</span></p></div>
+              <span class="status-badge" [class.status-active]="meeting.statusName === 'Active'" [class.status-scheduled]="meeting.statusName === 'Scheduled'" [class.status-completed]="meeting.statusName === 'Completed'" [class.status-cancelled]="meeting.statusName === 'Cancelled' || !!meeting.isOverdue">{{ meeting.isOverdue ? 'Overdue' : meeting.statusName === 'Active' ? 'In progress' : meeting.statusName }}</span>
+              <div class="meeting-actions"><a class="btn btn-sm" [class.btn-primary]="meeting.statusName === 'Active'" [class.btn-secondary]="meeting.statusName !== 'Active'" [routerLink]="[meeting.statusName === 'Active' ? '/meeting-room' : '/meeting-details', meeting.meetingOccurrenceId]">{{ meeting.statusName === 'Active' ? 'Open room' : 'View meeting' }}</a>@if (meeting.canManageParticipants) {<a class="text-link" routerLink="/participants" [queryParams]="{ occurrenceId: meeting.meetingOccurrenceId }">Participants</a>}</div>
+            </article>
+          }
+        }
+      </div>
+      @if (pages() > 1) {
+        <nav class="pager" aria-label="Meeting pages"><span>Showing {{ range() }}</span><div>
+          <button class="btn btn-secondary btn-sm" type="button" [disabled]="page() <= 1 || loading()" (click)="goTo(page() - 1)">Previous</button>
+          <span class="count" aria-live="polite">Page {{ page() }} of {{ pages() }}</span>
+          <button class="btn btn-secondary btn-sm" type="button" [disabled]="page() >= pages() || loading()" (click)="goTo(page() + 1)">Next</button>
+        </div></nav>
+      }
+    </section>
+  }
+</div>

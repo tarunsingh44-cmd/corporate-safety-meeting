@@ -1,0 +1,2 @@
+import {NgModule} from '@angular/core';import {CommonModule} from '@angular/common';import {RouterModule} from '@angular/router';import {GuestRoom} from './guest-room';import {RoomWidgetsModule} from '../meetings/meeting-room/room-widgets-module';
+@NgModule({declarations:[GuestRoom],imports:[CommonModule,RoomWidgetsModule,RouterModule.forChild([{path:'',component:GuestRoom}])]})export class GuestRoomModule{}

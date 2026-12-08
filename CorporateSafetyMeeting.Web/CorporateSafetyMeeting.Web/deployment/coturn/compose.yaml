@@ -1,0 +1,18 @@
+# Linux server only. Generate the private configuration with npm run configure:turn.
+services:
+  turn:
+    image: coturn/coturn:4.18.0-r0
+    restart: unless-stopped
+    network_mode: host
+    read_only: true
+    tmpfs:
+      - /tmp
+    volumes:
+      - ./turnserver.conf:/etc/coturn/turnserver.conf:ro
+      - ./tls:/etc/coturn/tls:ro
+    command: ["-c", "/etc/coturn/turnserver.conf", "--pidfile=/tmp/coturn.pid"]
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

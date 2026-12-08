@@ -1,0 +1,187 @@
+<div class="page-container">
+  <app-setup-tabs current="participants" />
+  <div class="page-header">
+    <div><span class="eyebrow">People & participation</span><h1>Meeting Participants</h1><p>The right people, connected to the right meeting.</p></div>
+    <div class="header-actions">
+      <button type="button" class="btn btn-secondary" (click)="refresh()" [disabled]="busy() || showForm()">Refresh</button>
+      <button type="button" class="btn btn-secondary" (click)="openCreateForm()" [disabled]="!canAct() || showForm() || adding()">+ Add one with details</button>
+      <button type="button" class="btn btn-primary" (click)="openBulk()" [disabled]="!canAct() || showForm() || adding()">+ Add people</button>
+    </div>
+  </div>
+  <p *ngIf="loading()" class="state-message" role="status">Loading meeting and participant choices...</p>
+  <p *ngIf="errorMessage()" class="alert alert-error" role="alert">{{ errorMessage() }}</p>
+  <p *ngIf="successMessage()" class="alert alert-success" role="status">{{ successMessage() }}</p>
+  <p *ngIf="actionError()" class="alert alert-error" role="alert">{{ actionError() }}</p>
+
+  <section *ngIf="ready()" class="panel context-panel" aria-labelledby="context-heading">
+    <div class="section-heading"><div><span class="eyebrow">Meeting context</span><h2 id="context-heading">Choose an occurrence</h2></div>
+      <a *ngIf="selectedOccurrence()" [routerLink]="['/meeting-details', occurrenceId()]" class="text-link">View meeting </a>
+    </div>
+    <div class="form-grid">
+      <div class="form-group">
+        <label for="participant-occurrence">Meeting occurrence</label>
+        <select id="participant-occurrence" [ngModel]="occurrenceId()" (ngModelChange)="selectOccurrence($event)" [disabled]="busy() || showForm()">
+          <option [ngValue]="null">Select a scheduled meeting</option>
+          <option *ngFor="let item of occurrences()" [ngValue]="item.meetingOccurrenceId">{{ item.meetingCode }} · {{ item.occurrenceDate }} · {{ item.scheduledStartDateTime.slice(11, 16) }} · {{ item.statusName }}</option>
+        </select>
+        <small *ngIf="!occurrences().length">No meetings yet. <a routerLink="/plan-meeting">Plan a meeting</a> to get started.</small>
+      </div>
+      <div class="form-group">
+        <label for="participant-actor">Recorded by</label>
+        <input id="participant-actor" [value]="auth.user()?.employeeName || ''" readonly aria-readonly="true">
+        <small>Used for additions, edits, removals and restorations.</small>
+      </div>
+    </div>
+    <p *ngIf="showForm()" class="muted">Save or cancel your changes before switching meetings.</p>
+  </section>
+
+  <p *ngIf="listError()" class="alert alert-error" role="alert">{{ listError() }} Use Refresh to retry.</p>
+  <p *ngIf="loadingParticipants()" class="state-message" role="status">Loading participants...</p>
+  <section *ngIf="ready() && !occurrenceId()" class="empty-state"><span class="empty-symbol" aria-hidden="true">◎</span><h2>Start with a meeting</h2><p>Select an occurrence above to manage its participants and attendance records.</p></section>
+
+  <ng-container *ngIf="selectedOccurrence() && listReady()">
+    <div class="participant-summary">
+      <div><span>Active participants</span><strong>{{ activeParticipants().length }}</strong></div>
+      <div><span>Attendance required</span><strong>{{ requiredCount() }}</strong></div>
+      <div><span>Removed records</span><strong>{{ removedParticipants().length }}</strong></div>
+    </div>
+    <section *ngIf="adding()" class="form-container" aria-labelledby="bulk-heading">
+      <div class="section-heading"><div><span class="eyebrow">{{ selectedOccurrence()!.meetingCode }}</span><h2 id="bulk-heading">Add people</h2></div></div>
+      <p>Tick everyone who should attend, or copy the people from another meeting. Nobody is notified until you send invitations.</p>
+      <p *ngIf="bulkError()" class="alert alert-error" role="alert">{{ bulkError() }}</p>
+      <fieldset [disabled]="action() !== null">
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="bulk-copy">Copy people from another meeting</label>
+            <select id="bulk-copy" [ngModel]="copyFrom()" (ngModelChange)="copyPeople($event)">
+              <option [ngValue]="null">Choose a meeting…</option>
+              <option *ngFor="let item of otherMeetings()" [ngValue]="item.meetingOccurrenceId">{{ item.meetingCode }} · {{ item.occurrenceDate }} · {{ item.meetingTitle }}</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="bulk-role">Role</label>
+            <select id="bulk-role" [(ngModel)]="bulk.roleId"><option *ngFor="let item of roles()" [ngValue]="item.id">{{ item.name }}</option></select>
+          </div>
+          <div class="form-group">
+            <label for="bulk-required">Attendance</label>
+            <select id="bulk-required" [(ngModel)]="bulk.isRequired"><option value="Y">Required</option><option value="N">Optional</option></select>
+          </div>
+        </div>
+        <app-people-picker key="bulk-people" label="Employees to add" [people]="employees()" [facilities]="facilities()" [unavailable]="inMeeting()" [(selected)]="picked" />
+        <fieldset class="scope">
+          <legend>Add them to</legend>
+          <label><input type="radio" name="bulk-scope" value="meeting" [(ngModel)]="bulk.scope"> This meeting only</label>
+          <label><input type="radio" name="bulk-scope" value="series" [(ngModel)]="bulk.scope"> This and every upcoming meeting in the series
+            <small>They join the series' default list, so meetings added later include them too.</small></label>
+        </fieldset>
+      </fieldset>
+      <div class="form-actions">
+        <button type="button" class="btn btn-secondary" (click)="closeBulk()" [disabled]="action() !== null">Cancel</button>
+        <button type="button" class="btn btn-primary" (click)="addPeople()" [disabled]="action() !== null || !picked().length">{{ action() === 'saving' ? 'Adding…' : 'Add ' + picked().length + (picked().length === 1 ? ' person' : ' people') }}</button>
+      </div>
+    </section>
+
+    <form *ngIf="showForm()" class="form-container" (ngSubmit)="save()" novalidate>
+      <div class="section-heading"><div><span class="eyebrow">{{ selectedOccurrence()!.meetingCode }}</span><h2>{{ editing() ? 'Edit participant' : 'Add participant' }}</h2></div></div>
+      <p>Invitation status is recorded here. Saving does not send an invitation.</p>
+      <p *ngIf="formError()" class="alert alert-error" role="alert">{{ formError() }}</p>
+      <fieldset [disabled]="busy()">
+        <div class="form-grid">
+          <div class="form-group">
+            <div *ngIf="!editing() && facilities().length"><label for="participant-facility">Find people by facility</label><select id="participant-facility" [ngModel]="facilityFilter()" (ngModelChange)="filterFacility($event)" name="facilityFilter"><option [ngValue]="null">All employees</option><option *ngFor="let f of facilities()" [ngValue]="f.id" [disabled]="!f.active">{{f.path}}</option></select><small>Includes current assignments in child facilities. People still need to be added individually.</small></div>
+            <label for="participant-employee">Employee</label>
+            <select *ngIf="!editing()" id="participant-employee" name="employee" [(ngModel)]="form.employeeId" required>
+              <option [ngValue]="null" disabled>Select an employee</option>
+              <option *ngFor="let item of employeeChoices()" [ngValue]="item.employeeId">{{ item.employeeName }} ({{ item.employeeCode }})</option>
+            </select>
+            <input *ngIf="editing() as item" id="participant-employee" [value]="item.employeeName + ' (' + item.employeeCode + ')'" readonly>
+            <small *ngIf="editing()">The employee and meeting stay linked to the original record.</small>
+          </div>
+          <div class="form-group">
+            <label for="participant-role">Role</label>
+            <select id="participant-role" name="role" [(ngModel)]="form.participantRoleId" required>
+              <option [ngValue]="null" disabled>Select a role</option>
+              <option *ngIf="editing() && !available(roles(), editing()!.participantRoleId)" [ngValue]="editing()!.participantRoleId">{{ editing()!.participantRoleName }} (retired)</option>
+              <option *ngFor="let item of roles()" [ngValue]="item.id">{{ item.name }}</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="participant-invitation">Invitation status</label>
+            <select id="participant-invitation" name="invitation" [(ngModel)]="form.invitationStatusId" required>
+              <option [ngValue]="null" disabled>Select invitation status</option>
+              <option *ngIf="editing() && !available(invitations(), editing()!.invitationStatusId)" [ngValue]="editing()!.invitationStatusId">{{ editing()!.invitationStatusName }} (retired)</option>
+              <option *ngFor="let item of invitations()" [ngValue]="item.id">{{ item.name }}</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="participant-attendance">Attendance status</label>
+            <select id="participant-attendance" name="attendance" [(ngModel)]="form.attendanceStatusId">
+              <option [ngValue]="null">Not recorded</option>
+              <option *ngIf="editing()?.attendanceStatusId && !available(attendance(), editing()!.attendanceStatusId!)" [ngValue]="editing()!.attendanceStatusId">{{ editing()!.attendanceStatusName }} (retired)</option>
+              <option *ngFor="let item of attendance()" [ngValue]="item.id">{{ item.name }}</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="participant-required">Attendance required</label>
+            <select id="participant-required" name="required" [(ngModel)]="form.isRequired"><option value="Y">Required</option><option value="N">Optional</option></select>
+          </div>
+          <div class="form-group full-width">
+            <label for="participant-remarks">Remarks <span class="optional">Optional</span></label>
+            <textarea id="participant-remarks" name="remarks" rows="3" maxlength="500" [(ngModel)]="form.remarks" placeholder="Add useful context for this participant"></textarea>
+          </div>
+        </div>
+      </fieldset>
+      <div class="form-actions">
+        <button type="button" class="btn btn-secondary" (click)="cancelForm()" [disabled]="busy()">Cancel</button>
+        <button type="submit" class="btn btn-primary" [disabled]="busy()">{{ action() === 'saving' ? 'Saving...' : 'Save participant' }}</button>
+      </div>
+    </form>
+
+    <section class="table-container">
+      <div class="table-toolbar">
+        <div class="segmented-control" aria-label="Participant lists">
+          <button type="button" [class.selected]="view() === 'active'" [attr.aria-pressed]="view() === 'active'" (click)="view.set('active')">Active <span>{{ activeParticipants().length }}</span></button>
+          <button type="button" [class.selected]="view() === 'removed'" [attr.aria-pressed]="view() === 'removed'" (click)="view.set('removed')">Removed <span>{{ removedParticipants().length }}</span></button>
+        </div>
+        <div class="search-field"><label for="participant-search" class="visually-hidden">Search participants</label><input id="participant-search" type="search" placeholder="Search name, code or role" [ngModel]="search()" (ngModelChange)="search.set($event)"></div>
+      </div>
+      <p *ngIf="!actorId()" class="table-note">Sign in again to restore access to participant changes.</p>
+      <p *ngIf="view() === 'removed'" class="table-note">Restoring keeps the participant's original record, role and attendance history.</p>
+      <div class="table-scroll" *ngIf="visibleParticipants().length">
+        <table>
+          <caption class="visually-hidden">{{ view() === 'active' ? 'Active' : 'Removed' }} participants for {{ selectedOccurrence()!.meetingCode }}</caption>
+          <thead><tr><th scope="col">Employee</th><th scope="col">Role</th><th scope="col">Invitation</th><th scope="col">Attendance</th><th scope="col">Required</th><th scope="col">Remarks</th><th scope="col">Actions</th></tr></thead>
+          <tbody><tr *ngFor="let item of visibleParticipants()">
+            <td><div class="person-cell"><span class="person-avatar" aria-hidden="true">{{ item.employeeName.slice(0, 1) || '?' }}</span><div><strong>{{ item.employeeName || 'Unnamed employee' }}</strong><small>{{ item.employeeCode }}</small></div></div></td>
+            <td><span class="badge">{{ item.participantRoleName }}</span></td>
+            <td>{{ item.invitationStatusName }}</td>
+            <td>{{ item.attendanceStatusName || 'Not recorded' }}</td>
+            <td>{{ item.isRequired === 'Y' ? 'Required' : 'Optional' }}</td>
+            <td class="remarks-cell">{{ item.remarks || '—' }}</td>
+            <td><div class="row-actions">
+              <button *ngIf="view() === 'active'" type="button" class="btn btn-edit" (click)="openEditForm(item)" [disabled]="!canAct() || showForm()">Edit</button>
+              <button *ngIf="view() === 'active'" type="button" class="btn btn-delete" (click)="remove(item)" [disabled]="!canAct() || showForm()">Remove</button>
+              <button *ngIf="view() === 'removed'" type="button" class="btn btn-primary" (click)="restore(item)" [disabled]="!canAct() || showForm()">{{ action() === 'restoring' ? 'Restoring...' : 'Restore' }}</button>
+            </div></td>
+          </tr></tbody>
+        </table>
+      </div>
+      <div *ngIf="!visibleParticipants().length" class="empty-state">
+        <h3>{{ search() ? 'No matching participants' : view() === 'active' ? 'Build your meeting team' : 'No removed participants' }}</h3>
+        <p>{{ search() ? 'Try a different name, employee code or role.' : view() === 'active' ? 'Add employees and assign their roles for this meeting.' : 'Removed records will appear here and can be restored.' }}</p>
+      </div>
+    </section>
+
+    <section *ngIf="seriesPeople() as list" class="panel series-list" aria-labelledby="series-list-heading">
+      <h2 id="series-list-heading">Series default list <span class="badge">{{ list.people.length }}</span></h2>
+      <p>Everyone on this list is added automatically to each new meeting in "{{ list.title }}" ({{ list.upcomingMeetings }} upcoming). To add people, use <b>Add people</b> and choose "every upcoming meeting". Taking someone off the list does not remove them from meetings that already exist.</p>
+      <ul *ngIf="list.people.length" class="series-people">
+        <li *ngFor="let person of list.people">
+          <span><strong>{{ person.employeeName }}</strong> <small>{{ person.employeeCode }} · {{ person.participantRoleName }} · {{ person.isRequired === 'Y' ? 'Required' : 'Optional' }}{{ person.archived ? ' · archived, skipped' : '' }}</small></span>
+          <button type="button" class="btn btn-delete" (click)="removeDefault(person)" [disabled]="action() !== null" [attr.aria-label]="'Take ' + person.employeeName + ' off the default list'">Remove</button>
+        </li>
+      </ul>
+      <p *ngIf="!list.people.length" class="muted">No default list yet. New meetings in this series start without participants.</p>
+    </section>
+  </ng-container>
+</div>

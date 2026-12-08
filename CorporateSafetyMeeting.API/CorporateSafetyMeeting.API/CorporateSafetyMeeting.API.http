@@ -1,0 +1,6 @@
+@CorporateSafetyMeeting.API_HostAddress = http://localhost:5139
+
+GET {{CorporateSafetyMeeting.API_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

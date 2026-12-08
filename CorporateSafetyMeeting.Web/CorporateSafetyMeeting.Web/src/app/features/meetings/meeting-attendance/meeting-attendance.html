@@ -1,0 +1,73 @@
+<div class="attendance-page">
+  <div class="review-top"><a class="text-link" [routerLink]="review() ? ['/meeting-details', review()!.meetingOccurrenceId] : ['/dashboard']"> {{ review() ? 'Meeting details' : 'Back to overview' }}</a><button class="btn btn-secondary" type="button" (click)="refresh()" [disabled]="loading() || saving()">Refresh attendance</button></div>
+  <p *ngIf="loading()" class="state-message" role="status">Loading attendance...</p>
+  <p *ngIf="error()" class="alert alert-error" role="alert">{{ error() }}</p>
+  <p *ngIf="success()" class="scope-note" role="status">{{ success() }}</p>
+  <ng-container *ngIf="review() as current">
+    <header class="page-header"><div><span class="eyebrow">{{ current.meetingCode }} &middot; Meeting records</span><h1>{{ current.canReviewAll ? 'Attendance review' : 'Your attendance' }}</h1><p>{{ current.meetingTitle }}</p></div><span class="status-badge" [class.status-active]="current.statusName === 'Active'">{{ current.statusName }}</span></header>
+    <p><a class="btn btn-secondary" [routerLink]="['/attendance-report', current.meetingOccurrenceId]">Attendance report &amp; CSV</a></p>
+    <p *ngIf="!current.canReviewAll" class="scope-note">Your personal record is shown here. The organizer and assigned hosts can review meeting attendance.</p>
+    <section class="review-stats" aria-label="Attendance totals">
+      <div><span>Currently assigned</span><strong>{{ current.summary.assigned }}</strong></div>
+      <div><span>With attendance records</span><strong>{{ current.summary.recorded }}</strong></div>
+      <div><span>Not recorded</span><strong>{{ current.summary.notRecorded }}</strong></div>
+      <div><span>Open room visits</span><strong>{{ current.summary.openVisits }}</strong></div>
+    </section>
+    <div *ngIf="current.correctionMessage" class="scope-note"><strong>{{ current.reviewedCount || 0 }} reviewed {{ current.reviewedCount === 1 ? 'outcome' : 'outcomes' }}</strong><p>{{ current.correctionMessage }}</p><small>These supplement the original records counted above. A reviewed outcome can also confirm attendance when no room visit was recorded.</small></div>
+    <p *ngIf="current.summary.needsReview" class="alert alert-error" role="status">{{ current.summary.needsReview }} {{ current.summary.needsReview === 1 ? 'person has' : 'people have' }} multiple attendance records. Review them with an administrator before relying on totals.</p>
+    <app-roll-call-panel *ngIf="rollCallMode() as mode" [review]="current" [mode]="mode" (saved)="rollCallSaved($event)" />
+    <section class="panel review-panel" aria-labelledby="records-title">
+      <div class="section-heading"><div><span class="eyebrow">Participation history</span><h2 id="records-title">{{ current.canReviewAll ? 'People and visits' : 'Your visits' }}</h2></div><span class="badge">{{ people().length }} shown</span></div>
+      <div class="review-filters" *ngIf="current.people.length">
+        <div class="form-group"><label for="attendance-search">Search by name or employee code</label><input id="attendance-search" type="search" [ngModel]="search()" (ngModelChange)="search.set($event)" placeholder="Find a person"></div>
+        <div class="form-group"><label for="attendance-filter">Show</label><select id="attendance-filter" [ngModel]="filter()" (ngModelChange)="filter.set($event)"><option value="all">Everyone</option><option value="recorded">Attendance recorded</option><option value="not-recorded">Not recorded</option><option value="needs-review">Needs review</option><option value="reviewed">Reviewed outcomes</option></select></div>
+      </div>
+      <div *ngIf="!current.people.length" class="empty-state"><span class="empty-symbol" aria-hidden="true">&#9678;</span><h3>No attendance to review yet</h3><p>Assigned participants and saved attendance will appear here.</p></div>
+      <p *ngIf="current.people.length && !people().length" class="state-message" role="status">No people match your search or filter.</p>
+      <article *ngFor="let person of people(); trackBy: trackPerson" class="person-card" [attr.aria-label]="person.employeeName">
+        <div class="person-heading"><div class="person-identity"><span class="person-avatar" aria-hidden="true">{{ person.employeeName.charAt(0).toUpperCase() }}</span><div><h3>{{ person.employeeName }} <small *ngIf="person.isYou">(You)</small></h3><p>{{ person.employeeCode }}<ng-container *ngIf="person.roleName"> &middot; {{ person.roleName }}</ng-container></p></div></div><div class="person-flags"><span class="badge" *ngIf="person.assignment !== 'Assigned'">{{ person.assignment === 'Removed' ? 'Assignment removed' : 'No current assignment' }}</span><span class="badge" *ngIf="!person.employeeActive">Inactive employee</span><span class="badge" *ngIf="person.assignment === 'Assigned'">{{ person.isRequired ? 'Required' : 'Optional' }}</span><span class="review-warning" *ngIf="person.needsReview">Needs review</span></div></div>
+        <section *ngIf="person.correction as correction" class="reviewed-outcome" aria-label="Reviewed outcome">
+          <span class="eyebrow">Revision {{ correction.revision }} &middot; {{ correction.state === 'Approved' ? 'Reviewed outcome' : 'Outcome withdrawn' }}</span>
+          <h4>{{ correction.statusName }}<ng-container *ngIf="correction.durationMinutes !== null"> &middot; {{ minutes(correction.durationMinutes) }}</ng-container></h4>
+          <small *ngIf="correction.durationMinutes === null && (correction.statusName === 'Present' || correction.statusName === 'Late')">Duration not confirmed</small>
+          <p *ngIf="correction.state === 'Withdrawn'">This outcome is no longer approved. The original evidence below remains available.</p>
+          <p *ngIf="correction.sourceChanged && correction.state === 'Approved'" class="review-warning" role="status">Original attendance changed after approval. Review this outcome again before relying on it.</p>
+          <p class="review-reason">{{ correction.reason }}</p><small>{{ correction.changedByName }} &middot; {{ clock(correction.changedOn) }} UTC</small>
+        </section>
+        <div *ngIf="current.canCorrect || person.correction" class="correction-actions">
+          <button *ngIf="current.canCorrect" type="button" class="btn btn-secondary" [disabled]="saving()" (click)="edit(person)">{{ person.correction ? 'Review again' : 'Review attendance' }}</button>
+          <button *ngIf="current.canCorrect && person.correction?.state === 'Approved'" type="button" class="btn btn-secondary" [disabled]="saving()" (click)="edit(person, true)">Withdraw outcome</button>
+          <button *ngIf="person.correction" type="button" class="btn btn-secondary" [disabled]="historyLoading()" (click)="showHistory(person)">Review history</button>
+        </div>
+        <form *ngIf="editing()?.employeeId === person.employeeId" class="correction-form" (ngSubmit)="save()">
+          <h4>{{ withdrawing() ? 'Withdraw reviewed outcome' : 'Review attendance for ' + person.employeeName }}</h4>
+          <p>Check the original records below. Describe the evidence for your decision; this reason is visible to the person and meeting reviewers.</p>
+          <fieldset [disabled]="saving()">
+            <div *ngIf="!withdrawing()" class="correction-fields">
+              <div class="form-group"><label for="correction-status">Reviewed status</label><select id="correction-status" name="status" required [(ngModel)]="draft.attendanceStatusId" (ngModelChange)="statusChanged()"><option [ngValue]="null">Select status</option><option *ngFor="let status of current.correctionStatuses" [ngValue]="status.attendanceStatusId">{{ status.statusName }}</option></select></div>
+              <div *ngIf="hasDuration()" class="form-group"><label for="correction-duration">Confirmed minutes (optional)</label><input id="correction-duration" name="duration" type="number" min="0" [max]="current.maxDurationMinutes || 0" step="1" [(ngModel)]="draft.durationMinutes"><small>0 to {{ current.maxDurationMinutes || 0 }} minutes, based on the actual meeting length. Leave empty if unknown.</small></div>
+            </div>
+            <div class="form-group"><label for="correction-reason">Reason and evidence</label><textarea id="correction-reason" name="reason" required maxlength="500" rows="3" [(ngModel)]="draft.reason"></textarea><small>{{ draft.reason.length }}/500 characters</small></div>
+            <label class="review-confirm"><input id="correction-confirm" name="confirm" type="checkbox" [(ngModel)]="draft.confirmed">{{ withdrawing() ? 'I confirm withdrawal of this reviewed outcome.' : 'I reviewed the evidence and confirm this attendance outcome.' }}</label>
+            <p *ngIf="editError()" class="alert alert-error" role="alert">{{ editError() }}</p>
+            <div class="correction-actions"><button class="btn btn-primary" type="submit">{{ saving() ? 'Saving...' : withdrawing() ? 'Confirm withdrawal' : 'Save reviewed attendance' }}</button><button class="btn btn-secondary" type="button" (click)="cancelEdit()">Cancel</button></div>
+          </fieldset>
+        </form>
+        <section *ngIf="historyPerson() === person.employeeId" class="correction-history" aria-label="Attendance review history">
+          <h4>Review history</h4><p *ngIf="historyLoading()" role="status">Loading history...</p><p *ngIf="historyError()" role="alert">{{ historyError() }}</p>
+          <article *ngFor="let entry of history()?.items"><strong>Revision {{ entry.revision }} &middot; {{ entry.state }} &middot; {{ entry.statusName }}</strong><span *ngIf="entry.durationMinutes !== null"> &middot; {{ minutes(entry.durationMinutes) }}</span><p class="review-reason">{{ entry.reason }}</p><small>{{ entry.changedByName }} &middot; {{ clock(entry.changedOn) }} UTC</small></article>
+          <button *ngIf="history()?.nextBeforeId" type="button" class="btn btn-secondary" [disabled]="historyLoading()" (click)="showHistory(person, true)">Earlier reviews</button>
+        </section>
+        <p *ngIf="person.records.length && person.correction" class="record-note"><strong>Original attendance evidence</strong></p>
+        <p *ngIf="!person.records.length" class="unrecorded">No attendance recorded<ng-container *ngIf="person.correction"> in the original records. The reviewed outcome above is separate.</ng-container></p>
+        <details *ngFor="let record of person.records" class="record-details">
+          <summary><span class="record-status">{{ record.statusName }}</span><span>{{ record.source === 'Room' ? 'Meeting room' : 'Manual record' }}</span><span>{{ minutes(record.durationMinutes) }}<ng-container *ngIf="record.visits.length"> &middot; {{ record.visits.length }} {{ record.visits.length === 1 ? 'visit' : 'visits' }}</ng-container></span></summary>
+          <dl class="record-clocks"><div><dt>First joined</dt><dd>{{ clock(record.joinTime) }}</dd></div><div><dt>Last left</dt><dd>{{ record.leaveTime ? clock(record.leaveTime) : record.joinTime ? 'Not closed' : 'Not recorded' }}</dd></div><div><dt>Recorded duration</dt><dd>{{ minutes(record.durationMinutes) }}</dd></div></dl>
+          <div class="table-scroll" *ngIf="record.visits.length" tabindex="0" role="region" [attr.aria-label]="'Room visit history for ' + person.employeeName"><table><caption class="visually-hidden">Room visits for {{ person.employeeName }} in UTC</caption><thead><tr><th scope="col">Joined (UTC)</th><th scope="col">Left (UTC)</th><th scope="col">Time recorded</th><th scope="col">Visit ended</th></tr></thead><tbody><tr *ngFor="let visit of record.visits"><td class="nowrap">{{ clock(visit.joinedOn) }}</td><td class="nowrap">{{ visit.leftOn ? clock(visit.leftOn) : 'In progress' }}<small *ngIf="!visit.leftOn" class="heartbeat">Last verified {{ clock(visit.lastSeenOn) }}</small></td><td class="nowrap">{{ seconds(visit.durationSeconds) }}</td><td>{{ reason(visit.closeReason) }}</td></tr></tbody></table></div>
+          <p *ngIf="record.source === 'Manual'" class="record-note">Manually recorded attendance has no room visit history. Times and duration are shown as saved.</p>
+        </details>
+      </article>
+    </section>
+    <footer class="review-notes"><p>The Not recorded count includes assigned people with no attendance record. It does not automatically mean absent. Removed assignments with recorded attendance remain in the history.</p><p>Room times are UTC. Room duration combines visits and excludes time away; open visits count through the last verified heartbeat. Manual timestamps are shown as stored. Refresh to see changes.</p><small>Snapshot {{ clock(current.asOf) }} UTC</small></footer>
+  </ng-container>
+</div>

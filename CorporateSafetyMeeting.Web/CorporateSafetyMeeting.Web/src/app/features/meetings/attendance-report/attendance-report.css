@@ -1,0 +1,24 @@
+:host { display: block; min-width: 0; }
+.report-top, .export-buttons { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 24px; }
+.scope-note { background: var(--accent-soft); border-radius: 10px; padding: 16px 20px; }
+.scope-note small, table small, .report-stats small { display: block; color: var(--muted); margin-top: 6px; font-weight: 400; }
+.report-stats { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 14px; margin: 22px 0; }
+.report-stats div { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; }
+.report-stats span { color: var(--muted); font-size:.875rem; }
+.report-stats strong { display: block; font-size: 30px; margin-top: 10px; }
+.report-stats div:nth-child(3) { background: var(--accent-soft); border-color: #cfe6dc; }
+.report-breakdowns { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 20px; }
+.report-breakdowns ul { padding: 0; margin: 18px 0 0; list-style: none; }
+.report-breakdowns li { display: flex; justify-content: space-between; gap: 12px; border-top: 1px solid var(--border); padding: 12px 0; }
+.report-breakdowns h2, .export-panel h2 { margin-top: 0; }
+.report-breakdowns p, .export-panel p, .report-notes { font-size:.875rem; }
+.export-buttons { justify-content: flex-start; margin: 18px 0; }
+.download-help { color: var(--muted); }
+.report-filters { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-bottom: 20px; }
+table { min-width: 720px; } td, th { vertical-align: top; overflow-wrap: anywhere; min-width: 150px; max-width: 280px; }
+tbody th { font-weight: 400; text-align: left; }
+summary { cursor: pointer; color: var(--accent); margin-top: 8px; }
+.review-reason { white-space: pre-wrap; overflow-wrap: anywhere; }
+.report-warning { color: var(--danger); font-weight: 600; display: block; }
+@media (max-width: 800px) { .report-stats { grid-template-columns: repeat(2,minmax(0,1fr)); } .report-breakdowns { grid-template-columns: 1fr; gap: 0; } }
+@media (max-width: 500px) { .report-filters { grid-template-columns: 1fr; } .report-stats div { padding: 14px; } }

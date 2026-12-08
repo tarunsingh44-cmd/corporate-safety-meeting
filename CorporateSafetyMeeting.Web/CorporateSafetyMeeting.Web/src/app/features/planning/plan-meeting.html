@@ -1,0 +1,166 @@
+<div class="page-header">
+  <div>
+    <span class="eyebrow">Meeting planning</span>
+    <h1>Plan a meeting</h1>
+    <p>Set up a one-off or repeating meeting and choose who attends, all on one page.</p>
+  </div>
+  <div class="header-actions"><a class="text-link" routerLink="/meetings">Advanced: series, schedules and recurrence</a></div>
+</div>
+
+@if (loadError()) {
+  <p class="alert alert-error" role="alert">{{ loadError() }} <button type="button" class="btn btn-secondary" (click)="load()" [disabled]="busy()">Retry</button></p>
+}
+@if (!ready() && busy()) { <p class="state-message" role="status">Loading meeting choices…</p> }
+
+@if (result(); as made) {
+  <section class="panel next-steps" id="plan-result" tabindex="-1" aria-labelledby="plan-result-title">
+    <h2 id="plan-result-title">{{ made.meetingCount === 1 ? 'Meeting ' + made.first.meetingCode + ' is scheduled' : made.meetingCount + ' meetings are scheduled' }}</h2>
+    <p>{{ resultMessage() }}</p>
+    <dl class="made">
+      <div><dt>{{ made.meetingCount === 1 ? 'When' : 'First meeting' }}</dt><dd>{{ niceDate(made.first.scheduledStartDateTime) }}, {{ niceTime(made.first.scheduledStartDateTime) }}–{{ niceTime(made.first.scheduledEndDateTime) }} ({{ made.timeZone }})</dd></div>
+      @if (made.meetingCount > 1) { <div><dt>Last meeting</dt><dd>{{ niceDate(made.last.scheduledStartDateTime) }} · {{ made.first.meetingCode }} to {{ made.last.meetingCode }}</dd></div> }
+      <div><dt>People</dt><dd>{{ made.participantCount }} on {{ made.meetingCount === 1 ? 'the meeting' : 'every meeting' }}</dd></div>
+    </dl>
+    @if (made.rollingYear) { <p>This series has no end date. New meetings are added automatically, so there are always 12 months of meetings ahead, and they include the same people.</p> }
+    <p>Next, add agenda topics and send the invitations{{ made.meetingCount > 1 ? ' for the first meeting' : '' }}.</p>
+    <div class="header-actions">
+      <a class="btn btn-primary" [routerLink]="['/meeting-invitations', made.first.meetingOccurrenceId]">Send invitations</a>
+      <a class="btn btn-secondary" [routerLink]="['/meeting-agenda', made.first.meetingOccurrenceId]">Add agenda</a>
+      <a class="btn btn-secondary" routerLink="/participants" [queryParams]="{ occurrenceId: made.first.meetingOccurrenceId }">Review participants</a>
+      <a class="text-link" [routerLink]="['/meeting-details', made.first.meetingOccurrenceId]">Open meeting details</a>
+      <button type="button" class="btn btn-secondary" (click)="planAnother()">Plan another meeting</button>
+    </div>
+  </section>
+} @else if (ready()) {
+  <form (ngSubmit)="submit()" novalidate>
+    @if (error()) { <p class="alert alert-error" role="alert" id="plan-error" tabindex="-1">{{ error() }}</p> }
+    <fieldset [disabled]="busy()">
+      <section class="panel" aria-labelledby="what-title">
+        <h2 id="what-title"><span class="step">1</span> What is the meeting?</h2>
+        <div class="form-grid">
+          <div class="form-group full-width">
+            <label for="plan-title">Title <span aria-hidden="true">*</span></label>
+            <input id="plan-title" name="title" [(ngModel)]="form.title" maxlength="300" required placeholder="Example: Monthly safety committee">
+          </div>
+          <div class="form-group">
+            <label for="plan-type">Meeting type <span aria-hidden="true">*</span></label>
+            <select id="plan-type" name="type" [(ngModel)]="form.meetingTypeId" (ngModelChange)="typeChanged()" required>
+              <option [ngValue]="null" disabled>Choose a type</option>
+              @for (t of types(); track t.meetingTypeId) { <option [ngValue]="t.meetingTypeId">{{ t.meetingTypeName }}</option> }
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="plan-mode">How will people meet? <span aria-hidden="true">*</span></label>
+            <select id="plan-mode" name="mode" [(ngModel)]="form.meetingModeId" required>
+              @for (m of modes(); track m.meetingModeId) { <option [ngValue]="m.meetingModeId">{{ m.meetingModeName }}</option> }
+            </select>
+            <small>{{ modeName() === 'online' ? 'Online meetings use the built-in meeting room.' : modeName() === 'hybrid' ? 'In a room, with the built-in meeting room for people joining remotely.' : 'Everyone meets in person.' }}</small>
+          </div>
+          @if (needsLocation()) {
+            <div class="form-group">
+              <label for="plan-location">Location <span aria-hidden="true">*</span></label>
+              <input id="plan-location" name="location" [(ngModel)]="form.physicalLocation" maxlength="250" placeholder="Room, building or site">
+            </div>
+          }
+          @if (activeFacilities().length) {
+            <div class="form-group">
+              <label for="plan-facility">Facility <span class="optional">Optional</span></label>
+              <select id="plan-facility" name="facility" [(ngModel)]="form.facilityId">
+                <option [ngValue]="null">Not assigned</option>
+                @for (f of activeFacilities(); track f.id) { <option [ngValue]="f.id">{{ f.path }}</option> }
+              </select>
+            </div>
+          }
+          <div class="form-group full-width">
+            <label for="plan-description">Purpose <span class="optional">Optional</span></label>
+            <textarea id="plan-description" name="description" rows="2" maxlength="1000" [(ngModel)]="form.description" placeholder="What this meeting is for"></textarea>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="when-title">
+        <h2 id="when-title"><span class="step">2</span> When?</h2>
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="plan-date">{{ form.frequencyId ? 'First meeting date' : 'Date' }} <span aria-hidden="true">*</span></label>
+            <input id="plan-date" name="date" type="date" [min]="today" [(ngModel)]="form.date" (ngModelChange)="frequencyChanged()" required>
+          </div>
+          <div class="form-group time-pair">
+            <div><label for="plan-start">Start <span aria-hidden="true">*</span></label><input id="plan-start" name="start" type="time" [(ngModel)]="form.startTime" required></div>
+            <div><label for="plan-end">End <span aria-hidden="true">*</span></label><input id="plan-end" name="end" type="time" [(ngModel)]="form.endTime" required></div>
+          </div>
+          <div class="form-group">
+            <label for="plan-zone">Time zone</label>
+            <select id="plan-zone" name="zone" [(ngModel)]="form.timeZone">
+              @for (z of zones; track z.zone) { <option [value]="z.zone">{{ z.label }}</option> }
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="plan-repeat">Repeat</label>
+            <select id="plan-repeat" name="repeat" [(ngModel)]="form.frequencyId" (ngModelChange)="frequencyChanged()" [disabled]="!repeatAllowed()">
+              <option [ngValue]="null">Does not repeat</option>
+              @for (f of frequencies(); track f.recurrenceFrequencyId) { <option [ngValue]="f.recurrenceFrequencyId">{{ f.frequencyName }}</option> }
+            </select>
+            @if (form.meetingTypeId && !repeatAllowed()) { <small>This meeting type is for one-off meetings.</small> }
+          </div>
+        </div>
+        @if (form.frequencyId) {
+          <div class="repeat-box">
+            <div class="form-group every">
+              <label for="plan-interval">Every</label>
+              <span><input id="plan-interval" name="interval" type="number" min="1" max="1000" [(ngModel)]="form.interval"> {{ unit() }}(s)</span>
+            </div>
+            @if (frequency() === 'WEEKLY') {
+              <fieldset class="days">
+                <legend>On</legend>
+                @for (d of weekdays; track d) {
+                  <label><input type="checkbox" [name]="'day-' + d" [ngModel]="form.days.includes(d)" (ngModelChange)="toggleDay(d, $event)"> {{ d.slice(0, 3) }}</label>
+                }
+              </fieldset>
+            }
+            <fieldset class="ends">
+              <legend>Ends</legend>
+              <label><input type="radio" name="endType" value="Occurrences" [(ngModel)]="form.endType"> After
+                <input name="count" type="number" min="1" max="1000" aria-label="Number of meetings" [(ngModel)]="form.count" [disabled]="form.endType !== 'Occurrences'"> meetings</label>
+              <label><input type="radio" name="endType" value="Date" [(ngModel)]="form.endType"> On
+                <input name="endDate" type="date" aria-label="Last date" [min]="form.date" [(ngModel)]="form.endDate" [disabled]="form.endType !== 'Date'"></label>
+              <label><input type="radio" name="endType" value="Never" [(ngModel)]="form.endType"> No end date</label>
+            </fieldset>
+          </div>
+        }
+        <p class="summary" aria-live="polite">{{ repeatSummary() }}</p>
+      </section>
+
+      <section class="panel" aria-labelledby="who-title">
+        <h2 id="who-title"><span class="step">3</span> Who should attend?</h2>
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="plan-host">Host <span aria-hidden="true">*</span></label>
+            <select id="plan-host" name="host" [(ngModel)]="form.hostEmployeeId" (ngModelChange)="hostChanged()" required>
+              <option [ngValue]="null" disabled>Choose the host</option>
+              @for (p of people(); track p.employeeId) { <option [ngValue]="p.employeeId">{{ p.employeeName }} · {{ p.employeeCode }}</option> }
+            </select>
+            <small>The host starts and ends the meeting.</small>
+          </div>
+        </div>
+        <h3 class="picker-title">Participants</h3>
+        <app-people-picker key="plan-people" label="Participants" [people]="people()" [facilities]="facilities()" [unavailable]="hostNote()" [(selected)]="participants" />
+        <p class="note">{{ form.frequencyId ? 'These people are added to every meeting in the series, including meetings added later.' : 'These people are added to the meeting.' }} You can change the list afterwards. Nobody is notified until you send the invitations.</p>
+      </section>
+
+      <details class="panel more">
+        <summary>More options</summary>
+        <div class="form-group">
+          <label for="plan-prefix">Meeting code prefix</label>
+          <input id="plan-prefix" name="prefix" maxlength="20" [(ngModel)]="form.meetingCodePrefix" placeholder="Made from the title's initials">
+          <small>Meeting codes look like PREFIX-000123. Leave blank to use the title's initials.</small>
+        </div>
+      </details>
+
+      <div class="form-actions">
+        <a class="btn btn-secondary" routerLink="/dashboard">Cancel</a>
+        <button type="submit" class="btn btn-primary">{{ busy() ? 'Creating…' : form.frequencyId ? 'Create meetings' : 'Create meeting' }}</button>
+      </div>
+    </fieldset>
+  </form>
+}

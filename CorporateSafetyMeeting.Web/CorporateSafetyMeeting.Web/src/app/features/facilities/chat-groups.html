@@ -1,0 +1,298 @@
+<section class="group-panel" aria-labelledby="groups-heading">
+  <header>
+    <div>
+      <span class="eyebrow">Selected people, shared purpose</span>
+      <h2 id="groups-heading">Private groups</h2>
+    </div>
+    <button class="btn btn-secondary" (click)="closePanel.emit()" [disabled]="busy()">
+      Close groups
+    </button>
+  </header>
+  <p>
+    Only added members with current private-chat access in the source conversation can read a group.
+    New members can read earlier messages and shared files.
+  </p>
+  @if (error()) {
+    <p class="alert alert-error" role="alert">{{ error() }}</p>
+  }
+  @if (success()) {
+    <p class="alert alert-info" role="status">{{ success() }}</p>
+  }
+  <div class="group-picker">
+    <label for="group-picker">Your groups, including archived</label>
+    <select
+      id="group-picker"
+      [ngModel]="selected()"
+      (ngModelChange)="select($event)"
+      [disabled]="busy()"
+    >
+      <option [ngValue]="null" disabled>Choose a group</option>
+      @for (g of groups(); track g.id) {
+        <option [ngValue]="g.id">
+          {{ g.name }} · {{ g.role }}{{ g.active ? '' : ' · Archived' }}
+        </option>
+      }
+    </select>
+    <button
+      class="btn btn-primary"
+      (click)="startCreate()"
+      [disabled]="busy() || !sources().length"
+    >
+      New group
+    </button>
+  </div>
+  @if (!sources().length) {
+    <p class="muted">
+      Creating a group requires Send messages and Use private chat in a facility conversation.
+    </p>
+  }
+  @if (loading()) {
+    <p role="status">Loading group details…</p>
+  }
+  @if (creating()) {
+    <form (ngSubmit)="create()">
+      <fieldset [disabled]="busy()">
+        <h3>Create a private group</h3>
+        <label for="group-name">Group name</label
+        ><input
+          id="group-name"
+          name="groupName"
+          maxlength="120"
+          required
+          [(ngModel)]="name"
+          placeholder="e.g. Safety inspection team"
+        />
+        <label for="group-source">Source facility conversation</label
+        ><select
+          id="group-source"
+          name="source"
+          [(ngModel)]="sourceId"
+          (ngModelChange)="loadCandidates($event)"
+        >
+          <option [ngValue]="null">Choose conversation</option>
+          @for (c of sources(); track c.id) {
+            <option [ngValue]="c.id">{{ c.name }} · {{ c.facilityPath }}</option>
+          }
+        </select>
+        <p class="muted">
+          You become the owner. Choose up to 49 colleagues. Their facility permissions still control
+          sending, uploading and moderation.
+        </p>
+        @if (sourceId && !loading()) {
+          <label for="group-people-search">Find a colleague</label
+          ><input id="group-people-search" name="peopleSearch" [(ngModel)]="memberSearch" />
+          <div class="candidate-list">
+            @for (p of visibleCandidates(); track p.employeeId) {
+              <label class="choice"
+                ><input
+                  type="checkbox"
+                  [checked]="memberIds.includes(p.employeeId)"
+                  (change)="toggleMember(p.employeeId)"
+                  [disabled]="memberIds.length >= 49 && !memberIds.includes(p.employeeId)"
+                />{{ p.employeeName }} · {{ p.employeeCode }}</label
+              >
+            } @empty {
+              <p>No eligible colleagues found.</p>
+            }
+          </div>
+          <small
+            >{{ memberIds.length }} selected · First {{ candidates().length }} of
+            {{ candidateCount() }} eligible people shown</small
+          >
+        }
+        <label class="choice"
+          ><input
+            id="group-history"
+            name="history"
+            type="checkbox"
+            [(ngModel)]="historyConfirmed"
+          />I understand that added members can read all group messages and shared files, including
+          earlier history.</label
+        >
+        <button
+          type="submit"
+          class="btn btn-primary"
+          [disabled]="
+            loading() || !name.trim() || !sourceId || !memberIds.length || !historyConfirmed
+          "
+        >
+          {{ busy() ? 'Creating…' : 'Create group' }}
+        </button>
+      </fieldset>
+    </form>
+  } @else if (detail(); as d) {
+    <h3>
+      {{ d.name }} <span class="badge">{{ d.active ? 'Active' : 'Archived' }}</span>
+    </h3>
+    <p>
+      Source: {{ d.sourceName }} · Your role: <strong>{{ d.role }}</strong> ·
+      {{ d.members.length }} / 50 members
+    </p>
+    <p class="muted">
+      Owners choose managers, transfer ownership and archive/restore. Managers can rename and
+      add/remove ordinary members. These roles do not grant extra facility permissions.
+    </p>
+    <div class="group-actions">
+      @if (d.active) {
+        <button class="btn btn-secondary" (click)="openConversation.emit(d.id)" [disabled]="busy()">
+          Open conversation
+        </button>
+      }
+      @if (d.canManage && d.active) {
+        <button
+          class="btn btn-secondary"
+          (click)="showAdd()"
+          [disabled]="busy() || d.members.length >= 50"
+        >
+          Add members
+        </button>
+      }
+      @if (d.role === 'Owner' && d.canManage) {
+        <button
+          class="btn btn-secondary"
+          (click)="
+            prepare(
+              d.active ? 'archive' : 'restore',
+              d.active
+                ? 'Archive this group? Messages and files will be unavailable until it is restored.'
+                : 'Restore this group for currently eligible members?'
+            )
+          "
+          [disabled]="busy()"
+        >
+          {{ d.active ? 'Archive group' : 'Restore group' }}
+        </button>
+      }
+      @if (d.role !== 'Owner') {
+        <button
+          class="btn btn-secondary"
+          (click)="
+            prepare('leave', 'Leave this group? You will lose access to its messages and files.')
+          "
+          [disabled]="busy()"
+        >
+          Leave group
+        </button>
+      }
+    </div>
+    @if (d.canManage && d.active) {
+      <div class="rename">
+        <label for="group-rename">Group name</label
+        ><input id="group-rename" maxlength="120" [(ngModel)]="name" [disabled]="busy()" /><button
+          class="btn btn-secondary"
+          (click)="prepare('rename', 'Rename this group to ' + name + '?')"
+          [disabled]="busy() || !name.trim() || name === d.name"
+        >
+          Rename group
+        </button>
+      </div>
+    }
+    @if (d.canManage && d.active && candidates().length) {
+      <h4>Add a colleague</h4>
+      <label for="group-add-search">Find a colleague</label
+      ><input id="group-add-search" [(ngModel)]="memberSearch" />
+      <div class="candidate-list">
+        @for (p of availableToAdd(); track p.employeeId) {
+          <div class="person">
+            <span>{{ p.employeeName }} · {{ p.employeeCode }}</span
+            ><button
+              class="btn btn-secondary"
+              (click)="prepare('add', 'Add ' + p.employeeName + ' to this group?', p.employeeId)"
+              [disabled]="busy()"
+            >
+              Add
+            </button>
+          </div>
+        } @empty {
+          <p>No more eligible colleagues in the first 500 results.</p>
+        }
+      </div>
+    }
+    @if (pending(); as p) {
+      <section class="confirmation" aria-label="Confirm group change">
+        <h4>{{ p.label }}</h4>
+        @if (p.action === 'add') {
+          <label class="choice"
+            ><input id="group-add-history" type="checkbox" [(ngModel)]="historyConfirmed" />Allow
+            this colleague to read earlier group messages and shared files.</label
+          >
+        }
+        @if (p.action === 'transfer') {
+          <p>You will become a manager. The new owner will control roles and ownership.</p>
+        }
+        <div class="group-actions">
+          <button
+            class="btn btn-primary"
+            (click)="apply()"
+            [disabled]="busy() || (p.action === 'add' && !historyConfirmed)"
+          >
+            {{ busy() ? 'Saving…' : 'Confirm change' }}</button
+          ><button class="btn btn-secondary" (click)="cancel()" [disabled]="busy()">
+            Cancel change
+          </button>
+        </div>
+      </section>
+    }
+    <h4>Group members</h4>
+    <ul class="member-list">
+      @for (p of d.members; track p.employeeId) {
+        <li>
+          <div>
+            <strong>{{ p.employeeName }}</strong
+            ><small>{{ p.role }}{{ p.available ? '' : ' · Access currently unavailable' }}</small>
+          </div>
+          <div class="group-actions">
+            @if (d.canManage && d.active && p.employeeId !== employeeId && p.role !== 'Owner') {
+              @if (d.role === 'Owner') {
+                <button
+                  class="btn btn-secondary"
+                  (click)="
+                    prepare(
+                      'role',
+                      (p.role === 'Manager' ? 'Make ' : 'Promote ') +
+                        p.employeeName +
+                        (p.role === 'Manager' ? ' a member?' : ' to manager?'),
+                      p.employeeId,
+                      p.role === 'Manager' ? 'Member' : 'Manager'
+                    )
+                  "
+                  [disabled]="busy() || (!p.available && p.role !== 'Manager')"
+                >
+                  {{ p.role === 'Manager' ? 'Make member' : 'Make manager' }}
+                </button>
+                <button
+                  class="btn btn-secondary"
+                  (click)="
+                    prepare(
+                      'transfer',
+                      'Transfer ownership to ' + p.employeeName + '?',
+                      p.employeeId
+                    )
+                  "
+                  [disabled]="busy() || !p.available"
+                >
+                  Make owner
+                </button>
+              }
+              @if (d.role === 'Owner' || p.role === 'Member') {
+                <button
+                  class="btn btn-secondary"
+                  (click)="
+                    prepare(
+                      'remove',
+                      'Remove ' + p.employeeName + '? They will lose group access.',
+                      p.employeeId
+                    )
+                  "
+                  [disabled]="busy()"
+                >
+                  Remove member
+                </button>
+              }
+            }
+          </div>
+        </li>
+      }
+    </ul>
+  }
+</section>

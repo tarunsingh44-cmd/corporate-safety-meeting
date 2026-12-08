@@ -1,0 +1,25 @@
+@if (auth.user() && !isGuestPage()) {
+<div class="app-shell" (keydown.escape)="closeMenu()">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <aside id="workspace-navigation" class="sidebar" [class.open]="menuOpen()" [attr.role]="menuOpen() ? 'dialog' : null" [attr.aria-modal]="menuOpen() ? 'true' : null" aria-label="Workspace navigation" (keydown)="trapMenuFocus($event)">
+    <div class="brand-row">
+      <a class="brand" routerLink="/dashboard" (click)="closeMenu(false)" aria-label="SafetyMeet home"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 2 3 6v6c0 5 9 10 9 10s9-5 9-10V6z" stroke="currentColor" stroke-width="1.7"/><path d="m8 12 3 3 5-6" stroke="currentColor" stroke-width="2"/></svg></span><span>SafetyMeet<small>Your safety workspace</small></span></a>
+      <button id="close-navigation" class="menu-close" type="button" (click)="closeMenu()" aria-label="Close navigation">&times;</button>
+    </div>
+    <nav class="app-navigation" aria-label="Main navigation">
+      @if (canPlan()) {<a class="nav-cta" routerLink="/plan-meeting" [class.active]="isActive({ path: '/plan-meeting', label: '', group: 'plan', icon: '' })" (click)="closeMenu(false)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Plan a meeting</a>}
+      <section *ngFor="let group of navigation()" class="nav-group" [attr.aria-label]="group.label"><p class="nav-label">{{ group.label }}</p>
+        <a *ngFor="let link of group.links" [routerLink]="link.path" [class.active]="isActive(link)" [attr.aria-current]="isActive(link) ? 'page' : null" (click)="closeMenu(false)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path [attr.d]="link.icon"/></svg>{{ link.label }}@if(link.path === '/chat' && chatAlerts.available() && chatAlerts.unread()){<span class="chat-unread-badge" [attr.aria-label]="chatAlerts.unread() + ' unread chat alerts'">{{chatAlerts.unread() > 99 ? '99+' : chatAlerts.unread()}}</span>}@if(badge(link.path); as b){<span class="nav-badge" [class.warn]="b.warn" [attr.aria-label]="b.label">{{b.text}}</span>}</a>
+      </section>
+    </nav>
+    <div class="sidebar-footer"><a class="account-link" routerLink="/account" (click)="closeMenu(false)"><span class="account-avatar" aria-hidden="true">{{ initials() }}</span><span>{{ auth.user()?.employeeName }}<small>{{ auth.user()?.role }} &middot; Account</small></span></a><button type="button" class="sign-out" (click)="signOut()" [disabled]="signingOut()">{{ signingOut() ? 'Signing out...' : 'Sign out' }}</button><p *ngIf="signOutError()" role="alert">{{ signOutError() }}</p></div>
+  </aside>
+  <button *ngIf="menuOpen()" type="button" class="nav-backdrop" tabindex="-1" aria-label="Close navigation" (click)="closeMenu()"></button>
+  <div class="workspace" [attr.inert]="menuOpen() ? '' : null">
+    <header class="workspace-header"><div class="breadcrumb"><button id="open-navigation" type="button" class="menu-toggle" aria-controls="workspace-navigation" [attr.aria-expanded]="menuOpen()" (click)="toggleMenu()" aria-label="Open navigation"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><span class="workspace-name">{{ section() }}</span><span class="breadcrumb-divider" aria-hidden="true">/</span><strong>{{ pageTitle() }}</strong></div><div class="workspace-meta"><time class="workspace-date">{{ today }}</time><a class="header-avatar" routerLink="/account" aria-label="Your account">{{ initials() }}</a></div></header>
+    <main id="main-content" class="workspace-content" tabindex="-1">@if (accessNotice.message()) {<div class="alert alert-info access-notice" role="alert"><span>{{ accessNotice.message() }}</span><button type="button" (click)="accessNotice.clear()" aria-label="Dismiss this message">&times;</button></div>}<router-outlet></router-outlet></main>
+    @if(!auth.user()?.mustChangePassword && alertComponent(); as component){<ng-container *ngComponentOutlet="component" />}
+    <footer class="workspace-footer"><span>SafetyMeet</span><span>Plan. Meet. Follow through.</span></footer>
+  </div>
+</div>
+} @else { <router-outlet></router-outlet> }

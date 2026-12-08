@@ -1,0 +1,67 @@
+<div class="meeting-details-page">
+  <div class="detail-back"><a class="text-link" routerLink="/dashboard">All meetings</a><button type="button" class="btn btn-secondary" (click)="refresh()" [disabled]="busy() || !!action()">Refresh</button></div>
+  <p *ngIf="loading()" class="state-message" role="status">Loading meeting details...</p>
+  <p *ngIf="!loading() && errorMessage()" class="alert alert-error" role="alert">{{ errorMessage() }}</p>
+  <p *ngIf="successMessage()" class="alert alert-success" role="status">{{ successMessage() }}</p>
+  <ng-container *ngIf="!loading() && meeting() as current">
+    <div class="page-header"><div><span class="eyebrow">{{ current.meetingCode }}</span><h1>{{ current.meetingTitle || 'Safety meeting' }}</h1><p>{{ current.occurrenceDate | date:'EEEE, d MMMM yyyy' }} &middot; {{ current.scheduledStartDateTime | date:'shortTime' }} &ndash; {{ current.scheduledEndDateTime | date:'shortTime' }}<span *ngIf="current.timeZone" class="meeting-zone"> ({{ current.timeZone }})</span><span *ngIf="current.physicalLocation"> &middot; {{ current.physicalLocation }}</span></p></div><span class="status-badge" [class.status-active]="current.statusName === 'Active'" [class.status-scheduled]="current.statusName === 'Scheduled'" [class.status-completed]="current.statusName === 'Completed'" [class.status-cancelled]="current.statusName === 'Cancelled'">{{ current.statusName === 'Active' ? 'In progress' : current.statusName }}</span></div>
+    <section class="next-step-panel" aria-labelledby="next-step-title">
+      <div><span class="eyebrow">Your next step</span><h2 id="next-step-title">{{ current.isOverdue ? 'This meeting was not started' : current.statusName === 'Active' ? 'Your meeting is in progress' : current.statusName === 'Completed' || current.statusName === 'Closed' ? 'Follow up on your meeting' : current.statusName === 'Cancelled' ? 'This meeting was cancelled' : 'Get ready for your meeting' }}</h2><p>{{ current.isOverdue ? 'Its scheduled time has passed. Reschedule it to a new date and time, or cancel it.' : current.statusName === 'Active' ? 'Open the room, join, then choose your camera and microphone options.' : current.statusName === 'Completed' || current.statusName === 'Closed' ? 'Review attendance, read the minutes and check follow-up actions.' : current.statusName === 'Cancelled' ? 'The meeting history and records are still available below.' : 'Review the agenda and participants. The host starts the meeting when everyone is ready.' }}</p><p *ngIf="startOpens(current) as opens" class="start-window">The meeting can be started from {{ opens }}.</p></div>
+      <a *ngIf="current.statusName === 'Active'" class="btn btn-primary" [routerLink]="['/meeting-room', current.meetingOccurrenceId]">Open meeting room</a>
+      <button *ngIf="current.allowedActions?.includes('start') && !action()" type="button" class="btn btn-primary" [disabled]="!can('start')" (click)="startAndJoin()">Start and join</button><button *ngIf="current.allowedActions?.includes('start') && !action()" type="button" class="btn btn-secondary" [disabled]="!can('start')" (click)="openAction('start')">Start without joining</button>
+      <button *ngIf="current.isOverdue && current.allowedActions?.includes('reschedule') && !action()" type="button" class="btn btn-primary" [disabled]="!can('reschedule')" (click)="openAction('reschedule')">Reschedule</button>
+      <a *ngIf="current.statusName === 'Completed' || current.statusName === 'Closed'" class="btn btn-primary" [routerLink]="['/meeting-attendance', current.meetingOccurrenceId]">Review attendance</a>
+    </section>
+    <section *ngIf="action() || current.allowedActions?.length || current.cancellationReason" class="panel lifecycle-panel" aria-label="Meeting controls">
+      <div class="control-row" *ngIf="!action() && current.allowedActions?.length"><span>Meeting controls</span><div class="header-actions"><button *ngIf="current.allowedActions?.includes('reschedule')" type="button" class="btn btn-secondary" [disabled]="!can('reschedule')" (click)="openAction('reschedule')">Reschedule</button><button *ngIf="current.allowedActions?.includes('cancel')" type="button" class="btn btn-delete" [disabled]="!can('cancel')" (click)="openAction('cancel')">Cancel meeting</button><button *ngIf="current.allowedActions?.includes('end')" type="button" class="btn btn-delete" [disabled]="!can('end')" (click)="openAction('end')">End meeting</button></div></div>
+      <form *ngIf="action()" (ngSubmit)="submit()" #lifecycleForm="ngForm" class="lifecycle-form">
+        <h3>{{ actionTitle() }}</h3><p>{{ actionDescription() }}</p>
+        <p *ngIf="formError()" class="alert alert-error" role="alert">{{ formError() }}</p>
+        <div *ngIf="action() === 'reschedule'" class="form-grid">
+          <div class="form-group"><label for="reschedule-start">New start ({{ meeting()?.timeZone || 'local time' }})</label><input id="reschedule-start" name="start" type="datetime-local" step="1" [(ngModel)]="form.start" required [disabled]="saving()"></div>
+          <div class="form-group"><label for="reschedule-end">New end ({{ meeting()?.timeZone || 'local time' }})</label><input id="reschedule-end" name="end" type="datetime-local" step="1" [(ngModel)]="form.end" required [disabled]="saving()"></div>
+          <div class="form-group full-width"><label for="reschedule-location">Location</label><input id="reschedule-location" name="location" [(ngModel)]="form.location" maxlength="300" [disabled]="saving()"></div>
+        </div>
+        <div *ngIf="action() === 'cancel'" class="form-group"><label for="cancellation-reason">Cancellation reason</label><textarea id="cancellation-reason" name="reason" [(ngModel)]="form.reason" required maxlength="500" rows="3" [disabled]="saving()"></textarea></div>
+        <div class="form-actions"><button type="button" class="btn btn-secondary" (click)="closeAction()" [disabled]="saving()">Go back</button><button type="submit" class="btn btn-primary" [disabled]="busy() || !can(action()!) || lifecycleForm.invalid">{{ saving() ? 'Saving...' : action() === 'reschedule' ? 'Save new schedule' : 'Confirm ' + action() }}</button></div>
+      </form>
+      <div *ngIf="current.cancellationReason" class="cancellation-note"><strong>Cancellation reason</strong><p>{{ current.cancellationReason }}</p><small>Recorded {{ clock(current.cancelledOn) }}</small></div>
+    </section>
+    <section aria-labelledby="workspace-title">
+      <div class="section-heading"><div><h2 id="workspace-title">Meeting workspace</h2><small>Everything for this meeting, in the order you need it. The highlighted step is where the meeting is now.</small></div></div>
+      <div class="journey">
+      <article class="stage" [class.current]="stageOf(current) === 'prepare'" [class.done]="stageDone(current, 'prepare')">
+        <div class="stage-head"><span class="stage-number" aria-hidden="true">1</span><h3>Prepare</h3>@if (stageOf(current) === 'prepare') {<span class="now-badge">Now</span>}</div>
+        <small class="stage-blurb">Before the meeting</small>
+        <ul class="stage-links">
+          <li><a [routerLink]="['/meeting-agenda', current.meetingOccurrenceId]"><span class="stage-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></span><span><strong>View agenda</strong><small>Topics, presenters and progress</small></span></a></li>
+          @if (current.canManageParticipants) {<li><a routerLink="/participants" [queryParams]="{ occurrenceId: current.meetingOccurrenceId }"><span class="stage-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8M2 21v-3a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v3M17 4a4 4 0 0 1 0 7M22 21v-3a5 5 0 0 0-3-4"/></svg></span><span><strong>Manage participants</strong><small>Who attends and their roles</small></span></a></li>}
+          @if (current.canManageParticipants) {<li><a [routerLink]="['/meeting-invitations', current.meetingOccurrenceId]"><span class="stage-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 4h18v16H3zM3 5l9 7 9-7"/></svg></span><span><strong>Manage invitations</strong><small>Send, track replies, reminders</small></span></a></li>}
+          @if (current.canManageParticipants) {<li><a [routerLink]="['/meeting-guests', current.meetingOccurrenceId]"><span class="stage-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 19a6 6 0 0 0-12 0M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M19 8v6M22 11h-6"/></svg></span><span><strong>External guests</strong><small>People from outside the company</small></span></a></li>}
+        </ul>
+      </article>
+      <article class="stage" [class.current]="stageOf(current) === 'meet'" [class.done]="stageDone(current, 'meet')">
+        <div class="stage-head"><span class="stage-number" aria-hidden="true">2</span><h3>Meet</h3>@if (stageOf(current) === 'meet') {<span class="now-badge">Now</span>}</div>
+        <small class="stage-blurb">During the meeting</small>
+        <ul class="stage-links">
+          @if (current.statusName === 'Active') {<li><a [routerLink]="['/meeting-room', current.meetingOccurrenceId]"><span class="stage-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 10l5-3v10l-5-3M3 6h12v12H3z"/></svg></span><span><strong>Open meeting room</strong><small>Video, audio, screen sharing and chat</small></span></a></li>}
+          <li><a [routerLink]="['/meeting-attendance', current.meetingOccurrenceId]"><span class="stage-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 3h8v4H8zM8 5H4v16h16V5h-4M8 14l3 3 5-6"/></svg></span><span><strong>Attendance</strong><small>Roll call, room visits and corrections</small></span></a></li>
+        </ul>
+      </article>
+      <article class="stage" [class.current]="stageOf(current) === 'followup'">
+        <div class="stage-head"><span class="stage-number" aria-hidden="true">3</span><h3>Follow up</h3>@if (stageOf(current) === 'followup') {<span class="now-badge">Now</span>}</div>
+        <small class="stage-blurb">After the meeting</small>
+        <ul class="stage-links">
+          <li><a [routerLink]="['/meeting-minutes', current.meetingOccurrenceId]"><span class="stage-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM14 3v5h5M8 12h8M8 16h6"/></svg></span><span><strong>View minutes</strong><small>Discussion and approved decisions</small></span></a></li>
+          <li><a [routerLink]="['/meeting-actions', current.meetingOccurrenceId]"><span class="stage-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m3 7 2 2 4-5M12 7h9m-18 9 2 2 4-5M12 16h9"/></svg></span><span><strong>View action items</strong><small>Owners, due dates and progress</small></span></a></li>
+          <li><a [routerLink]="['/meeting-report', current.meetingOccurrenceId]"><span class="stage-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20V10h4v10M10 20V4h4v16M16 20v-8h4v8"/></svg></span><span><strong>Reports &amp; downloads</strong><small>Meeting and attendance reports</small></span></a></li>
+          @if (current.canManageParticipants) {<li><a [routerLink]="['/meeting-email', current.meetingOccurrenceId]"><span class="stage-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 4l8 8 8-8"/></svg></span><span><strong>Email delivery</strong><small>Invitation and reminder emails sent</small></span></a></li>}
+        </ul>
+      </article>
+      </div>
+    </section>
+    <p *ngIf="current.meetingLink" class="external-link"><a class="btn btn-secondary" [href]="current.meetingLink" target="_blank" rel="noopener noreferrer">Open provided meeting link</a><span>Opens in a new tab.</span></p>
+    <details class="panel meeting-metadata"><summary>Schedule and meeting information</summary><dl class="information-grid"><div><dt>Scheduled start</dt><dd>{{ current.scheduledStartDateTime | date:'medium' }}</dd></div><div><dt>Scheduled end</dt><dd>{{ current.scheduledEndDateTime | date:'medium' }}</dd></div><div><dt>Recorded facility</dt><dd>{{current.facilityPath || 'Not assigned'}}</dd></div><div><dt>Location</dt><dd>{{ current.physicalLocation || 'No physical location provided' }}</dd></div><div><dt>Meeting code</dt><dd>{{ current.meetingCode }}</dd></div><div><dt>Recorded actual start</dt><dd>{{ clock(current.actualStartDateTime) }}</dd></div><div><dt>Recorded actual end</dt><dd>{{ clock(current.actualEndDateTime) }}</dd></div></dl><p class="time-note">Scheduled times are in {{ current.timeZone || 'the original local time zone' }}. New actual and activity times are recorded in UTC; historical clocks are shown as stored.</p></details>
+    <details class="panel activity-panel"><summary>Meeting activity <span class="activity-count">{{ history().length }} {{ history().length === 1 ? 'event' : 'events' }}</span></summary><ol *ngIf="history().length; else noActivity" class="activity-list"><li *ngFor="let event of history()"><span class="activity-dot" aria-hidden="true"></span><div><strong>{{ event.actionType }}</strong><p>{{ event.changedByName }} &middot; {{ clock(event.changedOn) }}</p><p *ngIf="event.remarks" class="activity-remarks">{{ event.remarks }}</p></div></li></ol><ng-template #noActivity><p>No activity recorded yet.</p></ng-template></details>
+  </ng-container>
+</div>

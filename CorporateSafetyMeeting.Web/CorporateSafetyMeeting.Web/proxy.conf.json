@@ -1,0 +1,4 @@
+{
+  "/api/**": { "target": "https://localhost:7003", "secure": false, "changeOrigin": true, "xfwd": true },
+  "^/(?:callHub|guestHub|facilityChatHub)(?:/|\\?|$)": { "target": "https://localhost:7003", "secure": false, "changeOrigin": true, "ws": true, "xfwd": true }
+}

@@ -1,0 +1,369 @@
+<div class="page-header">
+  <div>
+    <p class="eyebrow">PEOPLE &amp; ACCESS</p>
+    <h1>Employees</h1>
+    <p>Add the people behind your meetings and keep their details up to date.</p>
+  </div>
+  <div class="header-actions">
+    <button
+      class="btn btn-secondary"
+      (click)="load()"
+      [disabled]="busy() || editing() || !!confirmation()"
+    >
+      Refresh employees</button
+    ><button
+      class="btn btn-primary"
+      (click)="open()"
+      [disabled]="busy() || !ready() || editing() || !!confirmation()"
+    >
+      Add employee
+    </button>
+  </div>
+</div>
+<div class="directory-stats" *ngIf="ready()">
+  <div>
+    <span>Active employees</span><strong>{{ activeCount() }}</strong>
+  </div>
+  <div>
+    <span>Need a login</span><strong>{{ needsLogin() }}</strong>
+  </div>
+  <div>
+    <span>Archived employees</span><strong>{{ archivedCount() }}</strong>
+  </div>
+</div>
+<p class="directory-guide">
+  First add an employee, then create their login in <a routerLink="/accounts">Employee accounts</a>.
+  Add them to a meeting’s participant list when they need to attend.
+</p>
+<p *ngIf="error()" class="alert alert-error" role="alert">{{ error() }}</p>
+<p *ngIf="success()" class="alert alert-success" role="status">{{ success() }}</p>
+<div class="next-step" *ngIf="saved() as person">
+  <span>{{ person.employeeName }} · {{ person.employeeCode }}</span
+  ><a
+    *ngIf="person.accountId === null"
+    class="btn btn-primary btn-sm"
+    routerLink="/accounts"
+    [queryParams]="{ employeeId: person.employeeId }"
+    >Create login</a
+  ><a
+    *ngIf="person.accountId !== null && !person.isOwner"
+    class="btn btn-secondary btn-sm"
+    routerLink="/accounts"
+    [queryParams]="{ employeeId: person.employeeId }"
+    >Manage login</a
+  >
+</div>
+
+<section *ngIf="editing()" class="panel employee-editor" aria-labelledby="employee-editor-title">
+  <div class="section-heading">
+    <div>
+      <p class="eyebrow">EMPLOYEE DETAILS</p>
+      <h2 id="employee-editor-title">{{ selected() ? 'Edit employee' : 'Add employee' }}</h2>
+    </div>
+    <span class="required-note">Name, code and email are required.</span>
+  </div>
+  <form (ngSubmit)="save()" #employeeForm="ngForm">
+    <fieldset [disabled]="busy()">
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="employee-name">Full name *</label
+          ><input
+            id="employee-name"
+            name="employeeName"
+            [(ngModel)]="form.employeeName"
+            required
+            maxlength="100"
+            autocomplete="name"
+          />
+        </div>
+        <div class="form-group">
+          <label for="employee-code">Employee code *</label
+          ><input
+            id="employee-code"
+            name="employeeCode"
+            [(ngModel)]="form.employeeCode"
+            required
+            pattern="[a-zA-Z0-9][a-zA-Z0-9._-]{0,49}"
+            maxlength="50"
+            autocomplete="off"
+          /><small>Unique across active and archived employees. Example: EMP011.</small>
+        </div>
+        <div class="form-group">
+          <label for="employee-email">Email *</label
+          ><input
+            id="employee-email"
+            name="email"
+            [(ngModel)]="form.email"
+            type="email"
+            required
+            email
+            maxlength="255"
+            autocomplete="email"
+          />
+        </div>
+        <div class="form-group">
+          <label for="employee-phone">Phone number</label
+          ><input
+            id="employee-phone"
+            name="phoneNumber"
+            [(ngModel)]="form.phoneNumber"
+            type="tel"
+            maxlength="20"
+            autocomplete="tel"
+          />
+        </div>
+        <div class="form-group">
+          <label for="employee-facility">Primary facility</label
+          ><select
+            id="employee-facility"
+            name="primaryFacilityId"
+            [(ngModel)]="form.primaryFacilityId"
+          >
+            <option [ngValue]="null">Not assigned</option>
+            <option *ngFor="let f of formFacilities()" [ngValue]="f.id" [disabled]="!f.active">
+              {{ f.path }}{{ f.active ? '' : ' (archived)' }}
+            </option></select
+          ><small>Uses the shared facility structure. This can change facility chat access.</small>
+        </div>
+        <div
+          class="form-group"
+          *ngIf="
+            selected()?.primaryFacilityId &&
+            selected()?.primaryFacilityId !== form.primaryFacilityId
+          "
+        >
+          <label
+            ><input
+              type="checkbox"
+              name="keepPreviousFacility"
+              [(ngModel)]="form.keepPreviousFacility"
+            />
+            Keep previous facility as an additional assignment</label
+          ><small
+            >Otherwise the old primary assignment ends. Other additional assignments stay in
+            place.</small
+          >
+        </div>
+        <div class="form-group">
+          <label for="employee-department">Department</label
+          ><input
+            id="employee-department"
+            name="department"
+            [(ngModel)]="form.department"
+            maxlength="100"
+          />
+        </div>
+        <div class="form-group">
+          <label for="employee-designation">Designation</label
+          ><input
+            id="employee-designation"
+            name="designation"
+            [(ngModel)]="form.designation"
+            maxlength="100"
+            autocomplete="organization-title"
+          />
+        </div>
+        <div class="form-group">
+          <label for="employee-plant">Plant / location</label
+          ><input id="employee-plant" name="plant" [(ngModel)]="form.plant" maxlength="100" />
+        </div>
+        <div class="form-group">
+          <label for="employee-manager">Reporting manager</label
+          ><input
+            id="employee-manager"
+            name="reportingManager"
+            [(ngModel)]="form.reportingManager"
+            maxlength="100"
+          /><small>Optional name or reference; this does not grant application access.</small>
+        </div>
+      </div>
+      <p class="access-note">
+        Saving employee details keeps the same employee identity in existing meetings. Login roles
+        and passwords are managed separately.
+      </p>
+      <div class="form-actions">
+        <button type="button" class="btn btn-secondary" (click)="cancel()">Cancel</button
+        ><button type="submit" class="btn btn-primary" [disabled]="busy() || employeeForm.invalid">
+          {{ busy() ? 'Saving...' : 'Save employee' }}</button
+        ><button
+          *ngIf="!selected()?.accountId"
+          type="button"
+          class="btn btn-secondary"
+          (click)="save(true)"
+          [disabled]="busy() || employeeForm.invalid"
+        >
+          Save and create login
+        </button>
+      </div>
+    </fieldset>
+  </form>
+</section>
+
+<section
+  *ngIf="confirmation() as action"
+  class="panel confirmation-panel"
+  role="group"
+  aria-labelledby="employee-status-title"
+>
+  <h2 id="employee-status-title">
+    {{ action.active ? 'Restore' : 'Archive' }} {{ action.employee.employeeName }}?
+  </h2>
+  <p *ngIf="!action.active">
+    This disables their login, revokes their sessions and removes them from new participant choices.
+    Existing meeting assignments, plans and attendance records remain.
+  </p>
+  <p *ngIf="action.active">
+    This makes the employee available for participant selection again. Their existing login remains
+    disabled until you enable it in Employee accounts.
+  </p>
+  <div class="header-actions">
+    <button class="btn btn-secondary" (click)="cancel()" [disabled]="busy()">
+      Keep current status</button
+    ><button
+      class="btn"
+      [class.btn-delete]="!action.active"
+      [class.btn-primary]="action.active"
+      (click)="confirm()"
+      [disabled]="busy()"
+    >
+      {{ busy() ? 'Saving...' : action.active ? 'Confirm restore' : 'Confirm archive' }}
+    </button>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="directory-toolbar">
+    <h2>Employee directory</h2>
+    <div class="directory-filters">
+      <label
+        >Search employees<input
+          aria-label="Search employees"
+          placeholder="Name, code, email or department"
+          [ngModel]="search()"
+          (ngModelChange)="search.set($event)" /></label
+      ><label
+        >Facility (including children)<select
+          aria-label="Employee facility filter"
+          [ngModel]="facilityFilter()"
+          (ngModelChange)="facilityFilter.set($event)"
+        >
+          <option [ngValue]="null">All facilities</option>
+          <option *ngFor="let f of facilities()?.facilities" [ngValue]="f.id">{{ f.path }}</option>
+        </select></label
+      ><label
+        >Status<select
+          aria-label="Employee status"
+          [ngModel]="filter()"
+          (ngModelChange)="filter.set($event)"
+        >
+          <option value="active">Active</option>
+          <option value="archived">Archived</option>
+          <option value="all">All employees</option>
+        </select></label
+      >
+    </div>
+  </div>
+  <p *ngIf="busy()" role="status">
+    {{ ready() ? 'Saving employee changes...' : 'Loading employees...' }}
+  </p>
+  <div
+    *ngIf="ready()"
+    class="directory-table"
+    role="region"
+    aria-label="Employee directory table"
+    tabindex="0"
+  >
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Employee</th>
+          <th scope="col">Contact</th>
+          <th scope="col">Team</th>
+          <th scope="col">Login access</th>
+          <th scope="col">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let person of visible()">
+          <td>
+            <strong>{{ person.employeeName }}</strong
+            ><small>{{ person.employeeCode }}</small
+            ><span class="status-badge" *ngIf="!person.isActive">Archived</span
+            ><small class="owner-label" *ngIf="person.isOwner">Workspace owner</small>
+          </td>
+          <td>
+            {{ person.email }}<small *ngIf="person.phoneNumber">{{ person.phoneNumber }}</small>
+          </td>
+          <td>
+            <strong>{{ person.primaryFacilityPath || 'Facility not assigned' }}</strong
+            ><small>{{ person.department || '—' }}</small
+            ><small *ngIf="person.designation">{{ person.designation }}</small
+            ><small *ngIf="person.plant">{{ person.plant }}</small>
+          </td>
+          <td>
+            <span class="status-badge" [class.login-needed]="person.accountId === null">{{
+              loginStatus(person)
+            }}</span
+            ><small *ngIf="person.username">{{ person.username }} · {{ person.accountRole }}</small>
+          </td>
+          <td>
+            <div class="row-actions">
+              <button
+                *ngIf="person.isActive"
+                class="btn btn-secondary btn-sm"
+                (click)="open(person)"
+                [disabled]="busy() || editing() || !!confirmation()"
+              >
+                Edit
+              </button>
+              <a
+                *ngIf="
+                  person.isActive &&
+                  person.accountId === null &&
+                  !busy() &&
+                  !editing() &&
+                  !confirmation()
+                "
+                class="btn btn-primary btn-sm"
+                routerLink="/accounts"
+                [queryParams]="{ employeeId: person.employeeId }"
+                >Create login</a
+              >
+              <a
+                *ngIf="
+                  person.isActive &&
+                  person.accountId !== null &&
+                  !person.isOwner &&
+                  !busy() &&
+                  !editing() &&
+                  !confirmation()
+                "
+                class="text-link"
+                routerLink="/accounts"
+                [queryParams]="{ employeeId: person.employeeId }"
+                >Manage login</a
+              >
+              <button
+                *ngIf="!person.isOwner"
+                class="btn btn-secondary btn-sm"
+                (click)="ask(person, !person.isActive)"
+                [disabled]="busy() || editing() || !!confirmation()"
+              >
+                {{ person.isActive ? 'Archive' : 'Restore' }}
+              </button>
+            </div>
+          </td>
+        </tr>
+        <tr *ngIf="!visible().length">
+          <td colspan="5" class="empty-directory">
+            {{
+              employees().length
+                ? 'No matching employees. Change the status filter or clear your search.'
+                : 'No employees yet. Add an employee to get started.'
+            }}
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>

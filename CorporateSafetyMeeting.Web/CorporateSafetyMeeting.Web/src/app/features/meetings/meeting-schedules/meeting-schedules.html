@@ -1,0 +1,117 @@
+<div class="schedules-container">
+<app-setup-tabs current="schedules" />
+  <div class="page-header">
+    <div>
+      <span class="eyebrow">Dates & locations</span>
+      <h1>Meeting Schedules</h1>
+      <p>Set the date, time and location for a meeting series.</p>
+    </div>
+    <div class="header-actions">
+      <button type="button" class="btn btn-secondary" (click)="refresh()"
+        [disabled]="busy() || loading() || loadingSeries()">Refresh</button>
+      <button type="button" class="btn btn-primary" (click)="openCreateForm()"
+        [disabled]="busy() || loadingSeries() || !!seriesError() || !series().length">+ Create Schedule</button>
+    </div>
+  </div>
+
+  <p *ngIf="successMessage()" class="alert alert-success" role="status">{{ successMessage() }}</p>
+  <p *ngIf="errorMessage()" class="alert alert-error" role="alert">{{ errorMessage() }}</p>
+  <p *ngIf="seriesError()" class="alert alert-error" role="alert">{{ seriesError() }} Use Refresh to retry.</p>
+  <p *ngIf="loadingSeries()" role="status">Loading meeting series...</p>
+  <p *ngIf="!loadingSeries() && !seriesError() && !series().length" class="no-data">
+    Create an active <a routerLink="/meetings">meeting series</a> before adding a schedule.
+  </p>
+
+  <form *ngIf="showForm()" class="form-container" (ngSubmit)="saveSchedule()">
+    <h2>{{ editingSchedule() ? 'Edit Schedule' : 'Create Schedule' }}</h2>
+    <p>Times are local to the selected time zone. The meeting must end on the same day.</p>
+    <p *ngIf="modeLabel()">This series meets {{ mode() === 'online' ? 'online' : mode() === 'physical' ? 'in person' : 'in person and online' }} ({{ modeLabel() }}). Online attendance is set to match{{ needsLocation() ? ', and a location is required' : '' }}.</p>
+    <p *ngIf="formError()" class="alert alert-error" role="alert">{{ formError() }}</p>
+    <fieldset [disabled]="busy() || loadingSeries()">
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="schedule-series">Meeting series <span aria-hidden="true">*</span></label>
+          <select id="schedule-series" name="meetingSeriesId" required [(ngModel)]="form.meetingSeriesId" (ngModelChange)="seriesChanged()">
+            <option [ngValue]="null" disabled>Select a meeting series</option>
+            <option *ngIf="unavailableSeries() as unavailable" [ngValue]="unavailable.meetingSeriesId" disabled>
+              {{ unavailable.meetingTitle || 'Previous meeting series' }} (inactive or unavailable)
+            </option>
+            <option *ngFor="let item of series()" [ngValue]="item.meetingSeriesId">
+              {{ item.title }} ({{ item.meetingCodePrefix }})
+            </option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="schedule-date">Meeting date <span aria-hidden="true">*</span></label>
+          <input id="schedule-date" name="startDate" type="date" required min="0001-01-01" max="9999-12-31" [(ngModel)]="form.startDate">
+        </div>
+        <div class="form-group">
+          <label for="schedule-start">Start time <span aria-hidden="true">*</span></label>
+          <input id="schedule-start" name="startTime" type="time" step="any" required [(ngModel)]="form.startTime">
+        </div>
+        <div class="form-group">
+          <label for="schedule-end">End time <span aria-hidden="true">*</span></label>
+          <input id="schedule-end" name="endTime" type="time" step="any" required [(ngModel)]="form.endTime">
+        </div>
+        <div class="form-group">
+          <label for="schedule-zone">Time zone <span aria-hidden="true">*</span></label>
+          <select id="schedule-zone" name="timeZone" required [(ngModel)]="form.timeZone">
+            <option *ngFor="let z of zones" [value]="z.zone">{{ z.label }}</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="schedule-location">Physical location <span *ngIf="needsLocation()" aria-hidden="true">*</span></label>
+          <input id="schedule-location" name="physicalLocation" type="text" maxlength="250"
+            placeholder="Room or site" [(ngModel)]="form.physicalLocation">
+        </div>
+        <div class="form-group">
+          <label for="schedule-online">Online attendance enabled</label>
+          <select id="schedule-online" name="onlineMeetingEnabled" [(ngModel)]="form.onlineMeetingEnabled" [disabled]="!!modeLabel()" aria-describedby="schedule-online-help">
+            <option value="N">No</option>
+            <option value="Y">Yes</option>
+          </select>
+          <small id="schedule-online-help" *ngIf="modeLabel()">Set by the series' meeting mode.</small>
+        </div>
+      </div>
+    </fieldset>
+    <div class="form-actions">
+      <button type="button" class="btn btn-secondary" [disabled]="busy()" (click)="cancelForm()">Cancel</button>
+      <button type="submit" class="btn btn-primary"
+        [disabled]="busy() || loading() || loadingSeries() || !!seriesError() || !series().length">
+        {{ saving() ? 'Saving...' : editingSchedule() ? 'Update Schedule' : 'Save Schedule' }}
+      </button>
+    </div>
+  </form>
+
+  <label class="show-inactive"><input type="checkbox" [checked]="showInactive()" (change)="toggleInactive($any($event.target).checked)" [disabled]="loading()"> Show deactivated schedules</label>
+  <p *ngIf="loading()" class="loading" role="status">Loading schedules...</p>
+  <p *ngIf="!loading() && !errorMessage() && !schedules().length" class="no-data">No active schedules yet.</p>
+  <div *ngIf="!errorMessage() && schedules().length" class="table-container">
+    <table>
+      <caption class="visually-hidden">Active meeting schedules</caption>
+      <thead>
+        <tr><th scope="col">Meeting series</th><th scope="col">Date</th><th scope="col">Time</th>
+          <th scope="col">Time zone</th><th scope="col">Location</th><th scope="col">Online</th><th scope="col">Actions</th></tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let schedule of schedules()">
+          <td>{{ schedule.meetingTitle || 'Untitled meeting series' }}<span *ngIf="schedule.isActive !== 'Y'" class="inactive-badge"> Deactivated</span></td>
+          <td class="nowrap">{{ schedule.startDate }}</td>
+          <td class="nowrap">{{ schedule.startTime }} – {{ schedule.endTime }}</td>
+          <td>{{ schedule.timeZone || 'Not specified' }}</td>
+          <td>{{ schedule.physicalLocation || 'Not specified' }}</td>
+          <td>{{ schedule.onlineMeetingEnabled === 'Y' ? 'Yes' : 'No' }}</td>
+          <td><div *ngIf="schedule.isActive !== 'Y'" class="row-actions">
+            <button type="button" class="btn btn-primary" (click)="restoreSchedule(schedule)" [disabled]="busy()">{{ deactivatingId() === schedule.meetingScheduleId ? 'Restoring...' : 'Restore' }}</button>
+          </div><div *ngIf="schedule.isActive === 'Y'" class="row-actions">
+            <button type="button" class="btn btn-edit" (click)="openEditForm(schedule)"
+              [disabled]="busy() || loadingSeries() || !!seriesError()">Edit</button>
+            <button type="button" class="btn btn-delete" (click)="deactivateSchedule(schedule)" [disabled]="busy()">
+              {{ deactivatingId() === schedule.meetingScheduleId ? 'Deactivating...' : 'Deactivate' }}
+            </button>
+          </div></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>

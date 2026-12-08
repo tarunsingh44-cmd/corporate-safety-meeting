@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict';
+
+export async function verifyLifecycleUi({ appUrl, send, evaluate, waitFor, click, input, screenshot, request, occurrenceId, cancelId, staleId }) {
+  const page = id => new URL('meeting-details/' + id, appUrl).href;
+  const get = async id => (await request('MeetingOccurrence/' + id)).body.data;
+  const events = async id => (await request(`MeetingOccurrence/${id}/history`)).body.data;
+  const before = await get(occurrenceId);
+  await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+  await send('Page.navigate', { url: page(occurrenceId) });
+  await waitFor(`document.body.innerText.includes('Start without joining') && !!document.querySelector('.activity-panel')`);
+  await click('Start without joining'); await click('Go back');
+  assert.equal((await get(occurrenceId)).actualStartDateTime, null, 'Opening/dismissing confirmation does not start a meeting');
+  await click('Reschedule'); await waitFor(`!!document.querySelector('#reschedule-start')`);
+  await input('reschedule-start', '2027-04-12T10:00'); await input('reschedule-end', '2027-04-12T10:00');
+  await click('Save new schedule'); await waitFor(`document.body.innerText.includes('end later than the start')`);
+  assert.equal((await events(occurrenceId)).length, 0);
+  await input('reschedule-end', '2027-04-12T11:00'); await input('reschedule-location', 'Workshop room B');
+  await screenshot('lifecycle-reschedule-desktop.png');
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  assert.equal(await evaluate('document.documentElement.scrollWidth <= window.innerWidth'), true);
+  await screenshot('lifecycle-reschedule-mobile.png');
+  await click('Save new schedule');
+  await waitFor(`!document.querySelector('.lifecycle-form') && document.body.innerText.includes('Meeting rescheduled successfully') && document.querySelector('.activity-list')?.textContent.includes('Rescheduled')`);
+  const moved = await get(occurrenceId);
+  assert.equal(moved.occurrenceDate, '2027-04-12'); assert.equal(moved.scheduledStartDateTime, '2027-04-12T10:00:00');
+  assert.equal(moved.physicalLocation, 'Workshop room B'); assert.equal(moved.createdOn, before.createdOn);
+  assert.equal((await events(occurrenceId))[0].oldValue.ScheduledStartDateTime, before.scheduledStartDateTime);
+  await click('Start without joining'); await click('Confirm start');
+  await waitFor(`!document.querySelector('.lifecycle-form') && document.body.innerText.includes('End meeting') && document.querySelector('.status-badge')?.innerText === 'In progress'`);
+  const started = await get(occurrenceId); assert.ok(started.actualStartDateTime);
+  assert.equal(started.scheduledStartDateTime, moved.scheduledStartDateTime);
+  const attendance = await request('MeetingAttendance/mark', { meetingOccurrenceId: occurrenceId, employeeId: 31, attendanceStatusId: 111 });
+  assert.equal(attendance.status, 200);
+  await click('End meeting'); await click('Confirm end');
+  await waitFor(`document.querySelector('.status-badge')?.innerText === 'Completed' && !document.querySelector('.lifecycle-form')`);
+  const completed = await get(occurrenceId);
+  assert.equal(completed.actualStartDateTime, started.actualStartDateTime); assert.ok(completed.actualEndDateTime);
+  assert.deepEqual(completed.allowedActions, []);
+  assert.equal((await request('MeetingAttendance/' + attendance.body.data.meetingAttendanceId)).body.data.leaveTime, completed.actualEndDateTime);
+  assert.deepEqual((await events(occurrenceId)).map(event => event.actionType), ['Ended', 'Started', 'Rescheduled']);
+  await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+  await screenshot('lifecycle-completed-desktop.png');
+
+  await send('Page.navigate', { url: page(cancelId) }); await waitFor(`document.body.innerText.includes('Cancel meeting')`);
+  await click('Cancel meeting'); await input('cancellation-reason', '  Venue unavailable; arrange a new occurrence.  ');
+  await click('Confirm cancel'); await waitFor(`document.querySelector('.status-badge')?.innerText === 'Cancelled' && !!document.querySelector('.cancellation-note')`);
+  const cancelled = await get(cancelId); assert.equal(cancelled.cancellationReason, 'Venue unavailable; arrange a new occurrence.');
+  assert.equal(cancelled.cancelledBy, 31); assert.equal(cancelled.actualStartDateTime, null);
+  await evaluate('window.__beforeReload = true'); await send('Page.reload', { ignoreCache: true }); await waitFor(`!window.__beforeReload && !!document.querySelector('.cancellation-note')`);
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  assert.equal(await evaluate('document.documentElement.scrollWidth <= window.innerWidth'), true);
+  await screenshot('lifecycle-cancelled-mobile.png');
+
+  await send('Page.navigate', { url: page(staleId) }); await waitFor(`document.body.innerText.includes('Cancel meeting')`);
+  await click('Cancel meeting'); await input('cancellation-reason', 'Retain this draft reason');
+  assert.equal((await request('MeetingOccurrence/StartMeeting', { meetingOccurrenceId: staleId })).status, 200);
+  await click('Confirm cancel');
+  await waitFor(`document.querySelector('.status-badge')?.innerText === 'In progress' && document.querySelector('.lifecycle-form .alert-error')?.innerText.includes('Cannot cancel')`);
+  assert.equal(await evaluate(`document.querySelector('#cancellation-reason').value`), 'Retain this draft reason');
+  assert.equal(await evaluate(`document.querySelector('.lifecycle-form button[type=submit]').disabled`), true);
+  await click('Go back'); await click('End meeting'); await click('Confirm end');
+  await waitFor(`document.querySelector('.status-badge')?.innerText === 'Completed'`);
+  assert.equal((await get(staleId)).cancellationReason, null);
+}

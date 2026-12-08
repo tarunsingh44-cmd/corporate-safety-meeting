@@ -1,0 +1,246 @@
+{
+  "capturedAt": "2026-11-24T08:07:32.396Z",
+  "source": "Current Angular app with disposable API/database; fictional training users; synthetic camera/microphone",
+  "shots": [
+    {
+      "file": "01-setup.png",
+      "title": "First-time administrator setup — fields left empty",
+      "width": 410,
+      "height": 938.265625
+    },
+    {
+      "file": "02-sign-in.png",
+      "title": "Normal sign-in form",
+      "width": 410,
+      "height": 446.40625
+    },
+    {
+      "file": "03-create-account.png",
+      "title": "Administrator creates an organizer account; passwords are not shown",
+      "width": 953,
+      "height": 481.78125
+    },
+    {
+      "file": "04-accounts.png",
+      "title": "Four separate accounts and their workspace roles",
+      "width": 953,
+      "height": 471.25
+    },
+    {
+      "file": "27-employees.png",
+      "title": "Employee directory with profiles and linked login access",
+      "width": 901,
+      "height": 449.8125
+    },
+    {
+      "file": "05-first-password.png",
+      "title": "First sign-in requires a personal password",
+      "width": 968,
+      "height": 539.8125
+    },
+    {
+      "file": "06-series.png",
+      "title": "Create the Weekly safety briefing meeting series",
+      "width": 968,
+      "height": 470.59375
+    },
+    {
+      "file": "07-schedule.png",
+      "title": "Schedule the meeting in Asia/Kolkata with online attendance enabled",
+      "width": 953,
+      "height": 584.6875
+    },
+    {
+      "file": "08-recurrence.png",
+      "title": "Repeat every Friday for three intended occurrences",
+      "width": 953,
+      "height": 585.5625
+    },
+    {
+      "file": "09-generation.png",
+      "title": "Generation creates three dated meeting occurrences",
+      "width": 953,
+      "height": 602.875
+    },
+    {
+      "file": "11-participant-form.png",
+      "title": "Assign Daniel as this occurrence’s Host; attendance stays Not recorded",
+      "width": 953,
+      "height": 607.59375
+    },
+    {
+      "file": "12-participants.png",
+      "title": "Four participants assigned to the first occurrence",
+      "width": 1025,
+      "height": 988.765625
+    },
+    {
+      "file": "28-agenda.png",
+      "title": "Ordered agenda with presenters and estimates",
+      "width": 953,
+      "height": 818.125
+    },
+    {
+      "file": "10-one-off.png",
+      "title": "Use Recurrence to generate a one-off meeting too",
+      "width": 953,
+      "height": 504.875
+    },
+    {
+      "file": "13-dashboard.png",
+      "title": "Organizer dashboard showing generated occurrences",
+      "width": 1265,
+      "height": 1385.203125
+    },
+    {
+      "file": "14-details.png",
+      "title": "Scheduled occurrence: controls, information, participants and attendance",
+      "width": 1025,
+      "height": 1500
+    },
+    {
+      "file": "15-reschedule.png",
+      "title": "Reschedule a single occurrence before it starts",
+      "width": 953,
+      "height": 431.09375
+    },
+    {
+      "file": "16-cancel.png",
+      "title": "Cancel a future occurrence with an explicit reason",
+      "width": 953,
+      "height": 380.59375
+    },
+    {
+      "file": "17-start.png",
+      "title": "Assigned Host confirms the start; organizer-only controls are absent",
+      "width": 953,
+      "height": 261.09375
+    },
+    {
+      "file": "18-lobby.png",
+      "title": "Opening the room does not join attendance or turn on devices",
+      "width": 1040,
+      "height": 828
+    },
+    {
+      "file": "19-media-options.png",
+      "title": "After joining: choose camera/mic, audio only or listen only",
+      "width": 953,
+      "height": 427.1875
+    },
+    {
+      "file": "20-live-call.png",
+      "title": "Three real browser connections using synthetic camera/microphone devices",
+      "width": 953,
+      "height": 904.703125
+    },
+    {
+      "file": "21-media-controls.png",
+      "title": "Controls for microphone, camera, reconnect and media disconnect",
+      "width": 910,
+      "height": 76
+    },
+    {
+      "file": "27-mobile-room.png",
+      "title": "The meeting room on a narrow screen",
+      "width": 358,
+      "height": 1069.171875
+    },
+    {
+      "file": "22-end.png",
+      "title": "Ending for everyone requires confirmation",
+      "width": 953,
+      "height": 235.625
+    },
+    {
+      "file": "23-ended.png",
+      "title": "The meeting has ended and offers the attendance review link",
+      "width": 1025,
+      "height": 854.6875
+    },
+    {
+      "file": "29-minutes.png",
+      "title": "Finalized minutes with summary, discussion, decisions and conclusion",
+      "width": 953,
+      "height": 637.046875
+    },
+    {
+      "file": "30-actions.png",
+      "title": "Actions with owners, due dates and overdue indicators",
+      "width": 953,
+      "height": 629.09375
+    },
+    {
+      "file": "24-attendance.png",
+      "title": "Organizer review includes repeat visits and a participant with no record",
+      "width": 1025,
+      "height": 1500
+    },
+    {
+      "file": "24a-attendance-totals.png",
+      "title": "Four assignments, three recorded attendees, one unrecorded and no open visits",
+      "width": 968,
+      "height": 107
+    },
+    {
+      "file": "24b-attendance-visits.png",
+      "title": "Mira’s two separate room visits",
+      "width": 916,
+      "height": 410.59375
+    },
+    {
+      "file": "25-personal-attendance.png",
+      "title": "Mira can review only her own attendance",
+      "width": 1025,
+      "height": 1328.859375
+    },
+    {
+      "file": "26-physical-room.png",
+      "title": "Physical meeting: location and attendance, without media controls",
+      "width": 1025,
+      "height": 870.296875
+    },
+    {
+      "file": "28-mobile-menu.png",
+      "title": "Use the menu button to reach workspace pages on mobile",
+      "width": 390,
+      "height": 1500
+    },
+    {
+      "file": "31-invitations.png",
+      "title": "Review the confirmed time zone, meeting details and recipients",
+      "width": 953,
+      "height": 757.328125
+    },
+    {
+      "file": "32-inbox.png",
+      "title": "An attendee reads the invitation and responds Accepted",
+      "width": 953,
+      "height": 855.5625
+    },
+    {
+      "file": "33-automatic-reminders.png",
+      "title": "An optional reminder schedule with its UTC due time and delivery status",
+      "width": 953,
+      "height": 780.921875
+    },
+    {
+      "file": "34-agenda-progress.png",
+      "title": "Completed and In Progress topics with authorized discussion controls",
+      "width": 953,
+      "height": 467.09375
+    },
+    {
+      "file": "35-attendance-corrections.png",
+      "title": "A reviewed outcome remains separate from the original room visits",
+      "width": 901,
+      "height": 630.859375
+    },
+    {
+      "file": "36-attendance-report.png",
+      "title": "Download separate people, original-record and room-visit CSV files",
+      "width": 953,
+      "height": 288.75
+    }
+  ]
+}

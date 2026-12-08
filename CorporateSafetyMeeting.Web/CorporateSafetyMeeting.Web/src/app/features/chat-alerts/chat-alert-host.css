@@ -1,0 +1,53 @@
+.chat-alerts {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 90;
+  display: grid;
+  gap: 10px;
+  width: min(340px, calc(100vw - 32px));
+}
+.chat-alert {
+  display: flex;
+  background: white;
+  border: 1px solid var(--border, #dce4eb);
+  border-left: 4px solid #137d6b;
+  border-radius: 12px;
+  box-shadow: 0 8px 32px #142c4529;
+}
+.open-alert {
+  display: grid;
+  gap: 6px;
+  text-align: left;
+  flex: 1;
+  padding: 16px;
+  background: none;
+  border: 0;
+  color: inherit;
+  min-width: 0;
+  cursor: pointer;
+}
+.open-alert span {
+  overflow-wrap: anywhere;
+}
+.open-alert small {
+  color: #137d6b;
+}
+.dismiss-alert {
+  align-self: start;
+  background: none;
+  border: 0;
+  font-size: 24px;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+.chat-alert button:focus-visible {
+  outline: 2px solid #137d6b;
+  outline-offset: -3px;
+}
+@media (max-width: 600px) {
+  .chat-alerts {
+    right: 16px;
+    bottom: 16px;
+  }
+}

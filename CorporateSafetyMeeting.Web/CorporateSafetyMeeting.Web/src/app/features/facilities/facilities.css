@@ -1,0 +1,142 @@
+:host {
+  display: block;
+}
+.intro {
+  max-width: 760px;
+}
+.tabs {
+  margin-bottom: 24px;
+}
+.tools {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+.tools input {
+  max-width: 320px;
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+}
+.card {
+  padding: 20px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  min-width: 0;
+}
+.card h3 {
+  margin: 8px 0;
+}
+.card p,
+.card small {
+  overflow-wrap: anywhere;
+}
+.card .row-actions {
+  margin-top: 16px;
+}
+.inactive {
+  opacity: 0.7;
+}
+.editor {
+  border-color: #9cc9b9;
+}
+.checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.check input {
+  margin: 0;
+}
+.subheading {
+  margin: 30px 0 14px;
+}
+.detail {
+  font-size: 0.875rem;
+}
+.mapping label {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.mapping td {
+  vertical-align: top;
+}
+.stack {
+  display: grid;
+  gap: 16px;
+}
+.path {
+  font-size: 0.8125rem;
+  word-break: break-word;
+}
+.pill-list {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.pill-list span {
+  font-size: 0.75rem;
+  padding: 4px 8px;
+  background: var(--accent-soft);
+  border-radius: 6px;
+}
+.empty-state {
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+}
+.help {
+  background: #edf4fc;
+  border-radius: 10px;
+  padding: 16px;
+  margin-bottom: 20px;
+}
+.help p {
+  margin: 0;
+  font-size: 0.875rem;
+}
+@media (max-width: 650px) {
+  .cards {
+    grid-template-columns: 1fr;
+  }
+  .tabs {
+    display: flex;
+  }
+  .tools > * {
+    width: 100%;
+  }
+  .checks {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.meeting-mapping td {
+  vertical-align: top;
+}
+.meeting-mapping td small {
+  display: block;
+  margin-top: 6px;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.meeting-mapping td select {
+  min-width: 220px;
+  max-width: 100%;
+}
+.meeting-mapping .table-scroll {
+  overflow: auto;
+}
+.meeting-mapping table {
+  min-width: 780px;
+}

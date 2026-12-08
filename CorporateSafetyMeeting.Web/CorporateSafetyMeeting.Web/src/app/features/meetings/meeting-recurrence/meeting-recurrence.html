@@ -1,0 +1,164 @@
+<div class="recurrence-container">
+<app-setup-tabs current="recurrence" />
+  <div class="page-header">
+    <div><span class="eyebrow">Consistent safety conversations</span><h1>Meeting Recurrence</h1><p>Configure repeating meetings and generate their scheduled occurrences.</p></div>
+    <div class="header-actions">
+      <a routerLink="/schedules">Manage schedules</a>
+      <button type="button" class="btn btn-secondary" (click)="refresh()" [disabled]="busy() || editing()">Refresh</button>
+    </div>
+  </div>
+  <p *ngIf="successMessage()" class="alert alert-success" role="status">{{ successMessage() }}</p>
+  <p *ngIf="actionError()" class="alert alert-error" role="alert">{{ actionError() }}</p>
+  <p *ngIf="loadError()" class="alert alert-error" role="alert">{{ loadError() }} Use Refresh to retry.</p>
+  <p *ngIf="loading()" role="status">Loading meeting planning data...</p>
+
+  <ng-container *ngIf="ready()">
+    <section class="panel" aria-labelledby="series-heading">
+      <h2 id="series-heading">1. Choose a meeting series</h2>
+      <label for="recurrence-series">Meeting series</label>
+      <select id="recurrence-series" [ngModel]="seriesId()" (ngModelChange)="selectSeries($event)" [disabled]="busy() || editing()">
+        <option [ngValue]="null">Select a meeting series</option>
+        <option *ngFor="let item of series()" [ngValue]="item.meetingSeriesId">{{ item.title }} ({{ item.meetingCodePrefix }})</option>
+      </select>
+      <p *ngIf="!series().length">Create an active <a routerLink="/meetings">meeting series</a> to begin.</p>
+      <p *ngIf="editing()">Save or cancel your changes before switching series or generating occurrences.</p>
+    </section>
+
+    <ng-container *ngIf="selectedSeries() as selected">
+      <section class="panel" aria-labelledby="rule-heading">
+        <h2 id="rule-heading">2. Recurrence rules</h2>
+        <p *ngIf="selected.isRecurring !== 'Y'">This is a one-off meeting. Generate one occurrence on the selected schedule date.</p>
+        <p *ngIf="selected.isRecurring === 'Y' && !recurrenceAllowed()" class="alert alert-error">
+          This meeting type does not allow recurrence. Update the <a routerLink="/meetings">meeting series</a> before configuring it.
+        </p>
+        <p *ngIf="seriesRecurrences().length > 1" class="alert alert-error" role="alert">
+          This series has multiple recurrence configurations. Remove the unwanted configurations so exactly one remains before generating.
+        </p>
+        <div *ngFor="let item of seriesRecurrences()" class="rule-row">
+          <p>{{ describe(item) }}</p>
+          <div class="row-actions">
+            <button type="button" class="btn btn-edit" (click)="openEditor(item)" [disabled]="busy() || editing() || !recurrenceAllowed()">Edit</button>
+            <button type="button" class="btn btn-delete" (click)="remove(item)" [disabled]="busy() || editing()">Remove</button>
+          </div>
+        </div>
+        <p *ngIf="selected.isRecurring !== 'Y' && seriesRecurrences().length">Saved recurrence rules are not used while this series is a one-off meeting.</p>
+        <div *ngIf="recurrenceAllowed() && !seriesRecurrences().length && !editing()">
+          <p>No recurrence configured yet.</p>
+          <button type="button" class="btn btn-primary" (click)="openEditor()" [disabled]="busy() || !frequencies().length">Configure recurrence</button>
+        </div>
+        <p *ngIf="recurrenceAllowed() && !frequencies().length" class="alert alert-error">No supported recurrence frequencies are available.</p>
+
+        <form *ngIf="editing()" (ngSubmit)="save()" novalidate>
+          <h3>{{ editingId() === null ? 'Configure recurrence' : 'Edit recurrence' }}</h3>
+          <p *ngIf="formError()" class="alert alert-error" role="alert">{{ formError() }}</p>
+          <fieldset [disabled]="busy()">
+            <div class="form-grid">
+              <div class="form-group">
+                <label for="recurrence-frequency">Frequency</label>
+                <select id="recurrence-frequency" name="frequency" [(ngModel)]="form.recurrenceFrequencyId" (ngModelChange)="changeFrequency()" required>
+                  <option [ngValue]="null" disabled>Select frequency</option>
+                  <option *ngIf="form.recurrenceFrequencyId !== null && !frequency()" [ngValue]="form.recurrenceFrequencyId" disabled>Previous frequency unavailable — select another</option>
+                  <option *ngFor="let item of frequencies()" [ngValue]="item.recurrenceFrequencyId">{{ item.frequencyName }}</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="recurrence-interval">Repeat every</label>
+                <input id="recurrence-interval" name="interval" type="number" min="1" max="1000" step="1" required [(ngModel)]="form.repeatInterval" aria-describedby="interval-help">
+                <small id="interval-help">Number of days, weeks, months, quarters or years for the selected frequency.</small>
+              </div>
+              <fieldset *ngIf="frequency() === 'WEEKLY'" class="weekday-group full-width">
+                <legend>Weekdays</legend>
+                <div class="weekdays"><label *ngFor="let day of weekdays">
+                  <input type="checkbox" [name]="day" [ngModel]="form.days.includes(day)" (ngModelChange)="toggleDay(day, $event)">{{ day }}
+                </label></div>
+                <small>Weeks start on Monday. Dates before the schedule start are skipped.</small>
+              </fieldset>
+              <div *ngIf="['MONTHLY', 'QUARTERLY', 'YEARLY'].includes(frequency())" class="form-group">
+                <label for="recurrence-day">Day of month (optional)</label>
+                <input id="recurrence-day" name="day" type="number" min="1" max="31" step="1" [(ngModel)]="form.dayOfMonth" aria-describedby="day-help">
+                <small id="day-help">Blank uses the schedule's day. Shorter months use their last day.</small>
+              </div>
+              <div *ngIf="frequency() === 'YEARLY'" class="form-group">
+                <label for="recurrence-month">Month (optional)</label>
+                <select id="recurrence-month" name="month" [(ngModel)]="form.monthOfYear">
+                  <option [ngValue]="null">Use schedule's month</option>
+                  <option *ngFor="let month of months; let i = index" [ngValue]="i + 1">{{ month }}</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="recurrence-end-type">End recurrence</label>
+                <select id="recurrence-end-type" name="endType" [(ngModel)]="form.recurrenceEndType" (ngModelChange)="changeEndType()" required>
+                  <option value="" disabled>Select an end condition</option>
+                  <option value="Occurrences">After a number of occurrences</option>
+                  <option value="Date">On a date (inclusive)</option>
+                  <option value="Never">No end date — keep 12 months ahead</option>
+                </select>
+              </div>
+              <div *ngIf="form.recurrenceEndType === 'Occurrences'" class="form-group">
+                <label for="recurrence-count">Number of occurrences</label>
+                <input id="recurrence-count" name="count" type="number" min="1" max="1000" step="1" required [(ngModel)]="form.totalOccurrences">
+              </div>
+              <div *ngIf="form.recurrenceEndType === 'Date'" class="form-group">
+                <label for="recurrence-end-date">End date</label>
+                <input id="recurrence-end-date" name="endDate" type="date" min="0001-01-01" max="9999-12-31" required [(ngModel)]="form.endDate">
+              </div>
+            </div>
+          </fieldset>
+          <p *ngIf="form.recurrenceEndType === 'Never'">Generation creates the meetings from today to one year ahead. New meetings are then added automatically each day, so there are always 12 months of meetings ahead.</p>
+          <p>Up to 1,000 intended dates. Existing occurrences, including cancelled meetings, count toward this total. Saving rules does not create or reschedule meetings.</p>
+          <div class="form-actions">
+            <button type="button" class="btn btn-secondary" (click)="cancelEditor()" [disabled]="busy()">Cancel</button>
+            <button type="submit" class="btn btn-primary" [disabled]="busy()">{{ action() === 'saving' ? 'Saving...' : 'Save recurrence' }}</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel" aria-labelledby="generation-heading">
+        <h2 id="generation-heading">3. Generate occurrences</h2>
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="generation-schedule">Schedule</label>
+            <select id="generation-schedule" [ngModel]="scheduleId()" (ngModelChange)="scheduleId.set($event)" [disabled]="busy() || editing()">
+              <option [ngValue]="null">Select a schedule</option>
+              <option *ngFor="let item of seriesSchedules()" [ngValue]="item.meetingScheduleId">
+                {{ item.startDate }} · {{ item.startTime }}–{{ item.endTime }} · {{ item.timeZone || 'Asia/Kolkata' }}{{ item.physicalLocation ? ' · ' + item.physicalLocation : '' }}
+              </option>
+            </select>
+            <small *ngIf="seriesSchedules().length > 1">Choose which active schedule to use for this generation.</small>
+            <p *ngIf="!seriesSchedules().length">Add an active <a routerLink="/schedules">schedule</a> before generating occurrences.</p>
+          </div>
+          <div class="form-group">
+            <label for="generation-employee">Recorded by</label>
+            <input id="generation-employee" [value]="auth.user()?.employeeName || ''" readonly aria-readonly="true">
+            <small *ngIf="!employees().length">No active employees are available.</small>
+          </div>
+        </div>
+        <p *ngIf="selectedSchedule() as schedule">New meetings use {{ schedule.startTime }}–{{ schedule.endTime }} in {{ schedule.timeZone || 'Asia/Kolkata' }}, starting {{ schedule.startDate }}.</p>
+        <p>Only missing dates are added. Existing meetings keep their dates, times and status. Repeating the same request adds no duplicates. Invitations are not sent by this action.</p>
+        <p *ngIf="generationBlock()" id="generation-help">{{ generationBlock() }}</p>
+        <button type="button" class="btn btn-primary" (click)="generate()" [disabled]="busy() || !!generationBlock()" aria-describedby="generation-help">
+          {{ action() === 'generating' ? 'Generating...' : selected.isRecurring === 'Y' ? 'Generate occurrences' : 'Generate one occurrence' }}
+        </button>
+      </section>
+
+      <section aria-labelledby="occurrences-heading">
+        <h2 id="occurrences-heading">Occurrences for this series ({{ seriesOccurrences().length }})</h2>
+        <p>Meeting times are shown as scheduled. Changing a schedule's time, location or time zone moves the upcoming meetings that still follow it; meetings rescheduled one by one keep their own time.</p>
+        <p *ngIf="!seriesOccurrences().length" class="no-data">No occurrences for this series yet.</p>
+        <div *ngIf="seriesOccurrences().length" class="table-container">
+          <table>
+            <caption class="visually-hidden">Existing meeting occurrences for {{ selected.title }}</caption>
+            <thead><tr><th scope="col">Meeting</th><th scope="col">Date</th><th scope="col">Scheduled start</th><th scope="col">Scheduled end</th><th scope="col">Status</th></tr></thead>
+            <tbody><tr *ngFor="let item of seriesOccurrences()">
+              <td><a [routerLink]="['/meeting-details', item.meetingOccurrenceId]">{{ item.meetingCode }}</a></td>
+              <td class="nowrap">{{ item.occurrenceDate }}</td>
+              <td class="nowrap">{{ item.scheduledStartDateTime.replace('T', ' ') }}</td>
+              <td class="nowrap">{{ item.scheduledEndDateTime.replace('T', ' ') }}</td>
+              <td>{{ item.statusName || 'Unspecified' }}</td>
+            </tr></tbody>
+          </table>
+        </div>
+      </section>
+    </ng-container>
+  </ng-container>
+</div>
